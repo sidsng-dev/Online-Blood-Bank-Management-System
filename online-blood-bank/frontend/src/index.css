@@ -1,8 +1,26 @@
 @import "tailwindcss";
 
-body {
-  background-color: #0b0f17;
-  color: #f3f4f6;
-  margin: 0;
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+@layer base {
+  body {
+    background-color: #0b0f17;
+    color: #f3f4f6;
+    margin: 0;
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0b0f17;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1f2937;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #374151;
+  }
 }

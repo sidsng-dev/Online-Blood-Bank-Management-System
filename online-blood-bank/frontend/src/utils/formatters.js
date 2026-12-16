@@ -15,10 +15,16 @@ export function formatBloodGroup(code) {
 }
 
 export function formatDate(dateStr) {
-  if (!dateStr) return '';
+  if (!dateStr) return '—';
   return new Date(dateStr).toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
+}
+
+export function getDaysUntil(dateStr) {
+  if (!dateStr) return null;
+  const diff = new Date(dateStr).getTime() - Date.now();
+  return Math.ceil(diff / (1000 * 60 * 60 * 24));
 }
