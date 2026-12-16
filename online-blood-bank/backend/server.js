@@ -1,5 +1,5 @@
 require('dotenv').config();
-const app = require('./src/app');
+const app = require('./app');
 const { startExpiryCron, expireOutdatedDeposits } = require('./src/jobs/expiryCron');
 
 const PORT = process.env.PORT || 5001;

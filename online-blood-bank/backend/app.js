@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
-const bloodBankRoutes = require('./routes/bloodBankRoutes');
-const errorHandler = require('./middleware/errorHandler');
+const bloodBankRoutes = require('./src/routes/bloodBankRoutes');
+const errorHandler = require('./src/middleware/errorHandler');
 
 const app = express();
 
