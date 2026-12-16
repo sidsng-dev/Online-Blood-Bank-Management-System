@@ -1,19 +1,33 @@
 const express = require('express');
 const router = express.Router();
+const authCtrl = require('../controllers/authController');
 const depositCtrl = require('../controllers/depositController');
 const bookingCtrl = require('../controllers/bookingController');
 const emergencyCtrl = require('../controllers/emergencyController');
+const { authenticate, authorizeRoles } = require('../middleware/authMiddleware');
 
+// Auth & Donor Directory
+router.post('/auth/register', authCtrl.register);
+router.post('/auth/login', authCtrl.login);
+router.get('/donors', authCtrl.listDonors);
+
+// Deposits, CSV & Audit Logs
 router.get('/deposits', depositCtrl.getDeposits);
 router.get('/deposits/summary', depositCtrl.getAvailabilitySummary);
-router.post('/deposits', depositCtrl.createDeposit);
+router.get('/deposits/export/csv', authenticate, authorizeRoles('ADMIN', 'STAFF'), depositCtrl.exportDepositsCsv);
+router.post('/deposits', authenticate, authorizeRoles('ADMIN', 'STAFF'), depositCtrl.createDeposit);
+router.get('/audit-logs', authenticate, authorizeRoles('ADMIN', 'STAFF'), depositCtrl.getAuditLogs);
 
-router.get('/bookings', bookingCtrl.listBookings);
+// Bookings & Public Status Lookup
+router.get('/bookings', authenticate, authorizeRoles('ADMIN', 'STAFF'), bookingCtrl.listBookings);
+router.get('/bookings/lookup', bookingCtrl.lookupBookings);
 router.post('/bookings', bookingCtrl.createBooking);
-router.patch('/bookings/:id/status', bookingCtrl.updateBookingStatus);
+router.patch('/bookings/:id/status', authenticate, authorizeRoles('ADMIN', 'STAFF'), bookingCtrl.updateBookingStatus);
 
+// Emergency Board & Donor Pledges
 router.get('/emergencies', emergencyCtrl.listEmergencies);
 router.post('/emergencies', emergencyCtrl.createEmergency);
-router.patch('/emergencies/:id/close', emergencyCtrl.closeEmergency);
+router.post('/emergencies/:id/respond', emergencyCtrl.respondToEmergency);
+router.patch('/emergencies/:id/close', authenticate, authorizeRoles('ADMIN', 'STAFF'), emergencyCtrl.closeEmergency);
 
 module.exports = router;

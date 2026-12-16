@@ -1,11 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Check, X, PackageCheck, Search, Clock } from 'lucide-react';
+import {
+  Plus,
+  Check,
+  X,
+  PackageCheck,
+  Search,
+  Clock,
+  Download,
+  History,
+  AlertCircle,
+} from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { BLOOD_GROUPS, formatBloodGroup, formatDate, getDaysUntil } from '../utils/formatters';
+
+const LOW_STOCK_THRESHOLD = 3;
 
 export default function InventoryPage() {
   const [deposits, setDeposits] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [error, setError] = useState('');
@@ -21,14 +34,16 @@ export default function InventoryPage() {
 
   const loadAll = async () => {
     try {
-      const [depRes, bookRes] = await Promise.all([
+      const [depRes, bookRes, logRes] = await Promise.all([
         axiosClient.get('/deposits'),
         axiosClient.get('/bookings'),
+        axiosClient.get('/audit-logs'),
       ]);
       setDeposits(depRes.data);
       setBookings(bookRes.data);
+      setAuditLogs(logRes.data);
     } catch (err) {
-      console.error(err);
+      setError(err.response?.data?.error || 'Failed to load depository data');
     }
   };
 
@@ -58,6 +73,21 @@ export default function InventoryPage() {
     }
   };
 
+  const handleExportCsv = async () => {
+    try {
+      const res = await axiosClient.get('/deposits/export/csv', { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'blood-depository-report.csv');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err) {
+      setError('Failed to export CSV report');
+    }
+  };
+
   const statusBadge = (status) => {
     const styles = {
       AVAILABLE: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
@@ -74,6 +104,14 @@ export default function InventoryPage() {
     );
   };
 
+  const availableByGroup = BLOOD_GROUPS.map((bg) => {
+    const units = deposits
+      .filter((d) => d.bloodGroup === bg && d.status === 'AVAILABLE')
+      .reduce((sum, d) => sum + d.units, 0);
+    return { bloodGroup: bg, units, isLow: units < LOW_STOCK_THRESHOLD };
+  });
+  const maxGroupUnits = Math.max(1, ...availableByGroup.map((g) => g.units));
+
   const filteredDeposits = deposits.filter((d) => {
     const matchesStatus = statusFilter === 'ALL' || d.status === statusFilter;
     const q = searchTerm.toLowerCase();
@@ -87,11 +125,21 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-white">Central Depository & Booking Approvals</h1>
-        <p className="text-xs text-gray-400 mt-0.5">
-          Add blood deposits, monitor refrigerator storage & shelf life, and approve patient bookings.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-white">Central Depository & Booking Approvals</h1>
+          <p className="text-xs text-gray-400 mt-0.5">
+            Log deposits, monitor low stock & expiry windows, export CSV reports, and approve FIFO bookings.
+          </p>
+        </div>
+
+        <button
+          onClick={handleExportCsv}
+          className="flex items-center gap-2 bg-[#11151f] hover:bg-white/5 border border-gray-700 text-gray-200 text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer"
+        >
+          <Download className="w-4 h-4 text-red-400" />
+          Export CSV
+        </button>
       </div>
 
       {error && (
@@ -99,6 +147,41 @@ export default function InventoryPage() {
           {error}
         </div>
       )}
+
+      {/* Stock Analytics & Low-Stock Threshold Bars */}
+      <div className="bg-[#11151f] border border-gray-800 rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            Available Stock Distribution (Low Stock Alert &lt; {LOW_STOCK_THRESHOLD} Units)
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {availableByGroup.map((g) => {
+            const pct = Math.min(100, Math.round((g.units / maxGroupUnits) * 100));
+            return (
+              <div key={g.bloodGroup} className="bg-[#0b0f17] border border-gray-800 rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-red-400">{formatBloodGroup(g.bloodGroup)}</span>
+                  {g.isLow ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-400">
+                      <AlertCircle className="w-3 h-3" /> Low ({g.units}u)
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-gray-200">{g.units}u</span>
+                  )}
+                </div>
+                <div className="w-full h-2 bg-gray-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${g.isLow ? 'bg-amber-500' : 'bg-red-500'}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Add Deposit Form */}
       <form
@@ -111,12 +194,12 @@ export default function InventoryPage() {
           required
           value={form.bagNumber}
           onChange={(e) => setForm({ ...form, bagNumber: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
         />
         <select
           value={form.bloodGroup}
           onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
         >
           {BLOOD_GROUPS.map((bg) => (
             <option key={bg} value={bg}>{formatBloodGroup(bg)}</option>
@@ -129,7 +212,7 @@ export default function InventoryPage() {
           required
           value={form.units}
           onChange={(e) => setForm({ ...form, units: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
         />
         <input
           type="text"
@@ -137,14 +220,14 @@ export default function InventoryPage() {
           required
           value={form.storageArea}
           onChange={(e) => setForm({ ...form, storageArea: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
         />
         <input
           type="date"
           required
           value={form.storageDate}
           onChange={(e) => setForm({ ...form, storageDate: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
         />
         <button
           type="submit"
@@ -155,7 +238,7 @@ export default function InventoryPage() {
         </button>
       </form>
 
-      {/* Blood Deposits Table */}
+      {/* Deposits Table */}
       <div className="bg-[#11151f] border border-gray-800 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -173,14 +256,14 @@ export default function InventoryPage() {
                 placeholder="Search bag, fridge, group..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="bg-[#0b0f17] border border-gray-700 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-red-500"
+                className="bg-[#0b0f17] border border-gray-700 rounded-lg pl-8 pr-3 py-1.5 text-xs"
               />
             </div>
 
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-[#0b0f17] border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-red-500"
+              className="bg-[#0b0f17] border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs"
             >
               <option value="ALL">All Statuses</option>
               <option value="AVAILABLE">Available</option>
@@ -239,7 +322,7 @@ export default function InventoryPage() {
         </div>
       </div>
 
-      {/* Patient Bookings Approval Table */}
+      {/* Patient Bookings Table */}
       <div className="bg-[#11151f] border border-gray-800 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-800">
           <h2 className="font-semibold text-sm text-white">Patient Blood Bookings ({bookings.length})</h2>
@@ -274,7 +357,7 @@ export default function InventoryPage() {
                         <button
                           onClick={() => handleBookingAction(b.id, 'APPROVED')}
                           className="p-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 cursor-pointer"
-                          title="Approve & Deduct Stock"
+                          title="Approve & Deduct FIFO Stock"
                         >
                           <Check className="w-3.5 h-3.5" />
                         </button>
@@ -294,6 +377,35 @@ export default function InventoryPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Audit Log Panel */}
+      <div className="bg-[#11151f] border border-gray-800 rounded-xl p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <History className="w-4 h-4 text-red-400" />
+          <h2 className="font-semibold text-sm text-white">Recent Depository Audit Trail</h2>
+        </div>
+
+        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+          {auditLogs.length === 0 ? (
+            <p className="text-xs text-gray-500">No audit entries recorded yet.</p>
+          ) : (
+            auditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="bg-[#0b0f17] border border-gray-800/80 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <div>
+                  <span className="font-mono text-[11px] text-red-400 mr-2">{log.action}</span>
+                  <span className="text-gray-200">{log.details}</span>
+                </div>
+                <div className="text-[11px] text-gray-500">
+                  {log.user ? `${log.user.name} (${log.user.role})` : 'System'} • {formatDate(log.createdAt)}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

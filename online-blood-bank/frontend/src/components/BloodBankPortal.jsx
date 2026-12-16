@@ -6,23 +6,34 @@ import {
   AlertTriangle,
   CheckCircle2,
   PlusCircle,
-  Search,
   Building2,
   Calendar,
   Layers,
   Siren,
   Check,
+  HeartHandshake,
+  ShieldAlert,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { BLOOD_GROUPS, formatBloodGroup } from '../utils/formatters';
 
 export default function BloodBankPortal() {
   const [summary, setSummary] = useState([]);
+  const [compatibilityMap, setCompatibilityMap] = useState({});
   const [emergencies, setEmergencies] = useState([]);
   const [selectedGroup, setSelectedGroup] = useState('');
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState('');
+  const [lastBookingCode, setLastBookingCode] = useState('');
   const [showEmergencyForm, setShowEmergencyForm] = useState(false);
+  const [activePledgeId, setActivePledgeId] = useState(null);
+
+  const [pledgeForm, setPledgeForm] = useState({
+    donorName: '',
+    donorPhone: '',
+    bloodGroup: 'O_POS',
+    notes: '',
+  });
 
   const [booking, setBooking] = useState({
     patientName: '',
@@ -49,8 +60,9 @@ export default function BloodBankPortal() {
         axiosClient.get('/deposits/summary'),
         axiosClient.get('/emergencies'),
       ]);
-      setSummary(sumRes.data);
-      setEmergencies(emgRes.data);
+      setSummary(sumRes.data.summary || []);
+      setCompatibilityMap(sumRes.data.compatibilityMap || {});
+      setEmergencies(emgRes.data || []);
     } catch (err) {
       console.error('Failed to load blood bank data:', err);
     } finally {
@@ -62,16 +74,20 @@ export default function BloodBankPortal() {
     fetchData();
   }, []);
 
-  const notify = (msg) => {
+  const notify = (msg, code = '') => {
     setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(''), 4000);
+    setLastBookingCode(code);
+    setTimeout(() => {
+      setStatusMsg('');
+      setLastBookingCode('');
+    }, 6000);
   };
 
   const handleBookingSubmit = async (e) => {
     e.preventDefault();
     try {
-      await axiosClient.post('/bookings', booking);
-      notify('Blood booking request submitted to depository queue!');
+      const res = await axiosClient.post('/bookings', booking);
+      notify('Blood booking submitted! Save your tracking code:', res.data.bookingCode);
       setBooking({
         patientName: '',
         patientPhone: '',
@@ -105,6 +121,19 @@ export default function BloodBankPortal() {
     }
   };
 
+  const handlePledgeSubmit = async (e, emergencyId) => {
+    e.preventDefault();
+    try {
+      await axiosClient.post(`/emergencies/${emergencyId}/respond`, pledgeForm);
+      notify('Thank you! Your donor pledge has been recorded.');
+      setActivePledgeId(null);
+      setPledgeForm({ donorName: '', donorPhone: '', bloodGroup: 'O_POS', notes: '' });
+      fetchData();
+    } catch (err) {
+      notify(err.response?.data?.error || 'Failed to record donor pledge');
+    }
+  };
+
   const handleCloseEmergency = async (id) => {
     try {
       await axiosClient.patch(`/emergencies/${id}/close`);
@@ -128,17 +157,25 @@ export default function BloodBankPortal() {
 
   const totalUnitsInBank = groupTotals.reduce((acc, g) => acc + g.totalUnits, 0);
   const availableTypesCount = groupTotals.filter((g) => g.totalUnits > 0).length;
+  const compatibleTypes = selectedGroup ? compatibilityMap[selectedGroup] || [] : [];
 
   return (
     <div className="space-y-5">
       {statusMsg && (
-        <div className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-4 py-3 rounded-xl flex items-center gap-2 text-sm">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{statusMsg}</span>
+        <div className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{statusMsg}</span>
+          </div>
+          {lastBookingCode && (
+            <span className="font-mono text-xs bg-black/40 px-2.5 py-1 rounded border border-emerald-500/30">
+              {lastBookingCode}
+            </span>
+          )}
         </div>
       )}
 
-      {/* KPI Metrics Strip */}
+      {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-[#11151f] border border-gray-800 rounded-xl p-4 flex items-center justify-between">
           <div>
@@ -171,7 +208,7 @@ export default function BloodBankPortal() {
         </div>
       </div>
 
-      {/* Filter & Action Toolbar */}
+      {/* Filter & Emergency Trigger */}
       <div className="bg-[#11151f] border border-gray-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -208,7 +245,24 @@ export default function BloodBankPortal() {
         </button>
       </div>
 
-      {/* Collapsible Emergency Broadcast Form */}
+      {/* Compatibility Banner when a blood group is filtered */}
+      {selectedGroup && compatibleTypes.length > 0 && (
+        <div className="bg-red-500/10 border border-red-500/25 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs text-gray-200">
+          <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+          <span>
+            Compatible donor groups for <strong className="text-red-400">{formatBloodGroup(selectedGroup)}</strong>:
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {compatibleTypes.map((c) => (
+              <span key={c} className="bg-[#0b0f17] border border-gray-700 px-2 py-0.5 rounded font-semibold text-white">
+                {formatBloodGroup(c)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Emergency Form */}
       {showEmergencyForm && (
         <form
           onSubmit={handleEmergencySubmit}
@@ -235,7 +289,7 @@ export default function BloodBankPortal() {
               required
               value={emergencyForm.patientName}
               onChange={(e) => setEmergencyForm({ ...emergencyForm, patientName: e.target.value })}
-              className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-red-500"
+              className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
             />
             <input
               type="tel"
@@ -243,13 +297,13 @@ export default function BloodBankPortal() {
               required
               value={emergencyForm.contactPhone}
               onChange={(e) => setEmergencyForm({ ...emergencyForm, contactPhone: e.target.value })}
-              className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-red-500"
+              className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
             />
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={emergencyForm.bloodGroup}
                 onChange={(e) => setEmergencyForm({ ...emergencyForm, bloodGroup: e.target.value })}
-                className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-red-500"
+                className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
               >
                 {BLOOD_GROUPS.map((bg) => (
                   <option key={bg} value={bg}>{formatBloodGroup(bg)}</option>
@@ -262,7 +316,7 @@ export default function BloodBankPortal() {
                 required
                 value={emergencyForm.unitsNeeded}
                 onChange={(e) => setEmergencyForm({ ...emergencyForm, unitsNeeded: e.target.value })}
-                className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-red-500"
+                className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
               />
             </div>
             <input
@@ -271,7 +325,7 @@ export default function BloodBankPortal() {
               required
               value={emergencyForm.location}
               onChange={(e) => setEmergencyForm({ ...emergencyForm, location: e.target.value })}
-              className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-red-500"
+              className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
             />
             <button
               type="submit"
@@ -283,16 +337,16 @@ export default function BloodBankPortal() {
         </form>
       )}
 
-      {/* Main Content Grid */}
+      {/* Main Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
-          {/* Blood Group Cards */}
+          {/* Stock Cards */}
           <div>
             <div className="flex items-center justify-between mb-2.5">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
                 Central Depository Availability
               </h2>
-              <span className="text-[11px] text-gray-500">Click a card to pre-fill booking</span>
+              <span className="text-[11px] text-gray-500">Click a card to select blood group</span>
             </div>
 
             {loading ? (
@@ -305,14 +359,14 @@ export default function BloodBankPortal() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {visibleGroups.map((item) => {
                   const inStock = item.totalUnits > 0;
-                  const isSelectedForBooking = booking.bloodGroup === item.bloodGroup;
+                  const isSelected = booking.bloodGroup === item.bloodGroup;
                   return (
                     <button
                       type="button"
                       key={item.bloodGroup}
                       onClick={() => setBooking({ ...booking, bloodGroup: item.bloodGroup })}
                       className={`text-left bg-[#11151f] border rounded-xl p-3.5 transition cursor-pointer ${
-                        isSelectedForBooking
+                        isSelected
                           ? 'border-red-500 ring-1 ring-red-500/40'
                           : inStock
                           ? 'border-gray-800 hover:border-gray-700'
@@ -359,54 +413,113 @@ export default function BloodBankPortal() {
                 No active emergency blood requirements right now.
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {emergencies.map((emg) => (
-                  <div
-                    key={emg.id}
-                    className="bg-[#11151f] border border-gray-800 border-l-4 border-l-red-500 rounded-xl p-4 flex flex-wrap justify-between items-center gap-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="bg-red-500/20 text-red-400 text-xs font-bold px-2.5 py-0.5 rounded-md">
-                          {formatBloodGroup(emg.bloodGroup)} • {emg.unitsNeeded} Unit(s)
-                        </span>
-                        <span className="bg-amber-500/15 text-amber-400 text-[10px] font-semibold px-2 py-0.5 rounded-md">
-                          {emg.urgency}
-                        </span>
-                      </div>
-                      <h3 className="font-semibold text-sm text-white">{emg.patientName}</h3>
-                      <p className="text-xs text-gray-400 flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-gray-500" />
-                        {emg.location}
-                      </p>
-                    </div>
+              <div className="space-y-3">
+                {emergencies.map((emg) => {
+                  const pledgeCount = emg.responses?.length || 0;
+                  const isPledging = activePledgeId === emg.id;
 
-                    <div className="flex items-center gap-2">
-                      <a
-                        href={`tel:${emg.contactPhone}`}
-                        className="flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition"
-                      >
-                        <PhoneCall className="w-3.5 h-3.5" />
-                        {emg.contactPhone}
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleCloseEmergency(emg.id)}
-                        title="Mark Donor Found / Fulfilled"
-                        className="flex items-center gap-1 bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-400 text-xs font-medium px-3 py-2 rounded-xl transition cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        Fulfilled
-                      </button>
+                  return (
+                    <div
+                      key={emg.id}
+                      className="bg-[#11151f] border border-gray-800 border-l-4 border-l-red-500 rounded-xl p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap justify-between items-center gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="bg-red-500/20 text-red-400 text-xs font-bold px-2.5 py-0.5 rounded-md">
+                              {formatBloodGroup(emg.bloodGroup)} • {emg.unitsNeeded} Unit(s)
+                            </span>
+                            <span className="bg-amber-500/15 text-amber-400 text-[10px] font-semibold px-2 py-0.5 rounded-md">
+                              {emg.urgency}
+                            </span>
+                            <span className="bg-emerald-500/10 text-emerald-400 text-[10px] font-semibold px-2 py-0.5 rounded-md">
+                              {pledgeCount} Donor Pledge(s)
+                            </span>
+                          </div>
+                          <h3 className="font-semibold text-sm text-white">{emg.patientName}</h3>
+                          <p className="text-xs text-gray-400 flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-gray-500" />
+                            {emg.location}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActivePledgeId(isPledging ? null : emg.id);
+                              setPledgeForm({ ...pledgeForm, bloodGroup: emg.bloodGroup });
+                            }}
+                            className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 border border-gray-700 text-gray-200 text-xs font-medium px-3 py-2 rounded-xl transition cursor-pointer"
+                          >
+                            <HeartHandshake className="w-3.5 h-3.5 text-red-400" />
+                            I Can Donate
+                          </button>
+                          <a
+                            href={`tel:${emg.contactPhone}`}
+                            className="flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition"
+                          >
+                            <PhoneCall className="w-3.5 h-3.5" />
+                            {emg.contactPhone}
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleCloseEmergency(emg.id)}
+                            className="flex items-center gap-1 bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-400 text-xs font-medium px-3 py-2 rounded-xl transition cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Fulfilled
+                          </button>
+                        </div>
+                      </div>
+
+                      {isPledging && (
+                        <form
+                          onSubmit={(e) => handlePledgeSubmit(e, emg.id)}
+                          className="bg-[#0b0f17] border border-gray-800 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-4 gap-2.5"
+                        >
+                          <input
+                            type="text"
+                            placeholder="Your Name"
+                            required
+                            value={pledgeForm.donorName}
+                            onChange={(e) => setPledgeForm({ ...pledgeForm, donorName: e.target.value })}
+                            className="bg-[#11151f] border border-gray-700 rounded-lg px-3 py-1.5 text-xs"
+                          />
+                          <input
+                            type="tel"
+                            placeholder="Your Phone"
+                            required
+                            value={pledgeForm.donorPhone}
+                            onChange={(e) => setPledgeForm({ ...pledgeForm, donorPhone: e.target.value })}
+                            className="bg-[#11151f] border border-gray-700 rounded-lg px-3 py-1.5 text-xs"
+                          />
+                          <select
+                            value={pledgeForm.bloodGroup}
+                            onChange={(e) => setPledgeForm({ ...pledgeForm, bloodGroup: e.target.value })}
+                            className="bg-[#11151f] border border-gray-700 rounded-lg px-3 py-1.5 text-xs"
+                          >
+                            {BLOOD_GROUPS.map((bg) => (
+                              <option key={bg} value={bg}>{formatBloodGroup(bg)}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="submit"
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg px-3 py-1.5 cursor-pointer"
+                          >
+                            Confirm Pledge
+                          </button>
+                        </form>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
 
-        {/* Patient Blood Booking Form */}
+        {/* Booking Form */}
         <div className="bg-[#11151f] border border-gray-800 rounded-xl p-5 h-fit">
           <div className="flex items-center gap-2 mb-1">
             <Droplet className="w-4 h-4 text-red-500" />
@@ -425,7 +538,7 @@ export default function BloodBankPortal() {
                 required
                 value={booking.patientName}
                 onChange={(e) => setBooking({ ...booking, patientName: e.target.value })}
-                className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+                className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
               />
             </div>
 
@@ -437,7 +550,7 @@ export default function BloodBankPortal() {
                 required
                 value={booking.patientPhone}
                 onChange={(e) => setBooking({ ...booking, patientPhone: e.target.value })}
-                className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+                className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
               />
             </div>
 
@@ -451,7 +564,7 @@ export default function BloodBankPortal() {
                   required
                   value={booking.hospitalName}
                   onChange={(e) => setBooking({ ...booking, hospitalName: e.target.value })}
-                  className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl pl-9 pr-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+                  className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl pl-9 pr-3.5 py-2 text-sm"
                 />
               </div>
             </div>
@@ -462,7 +575,7 @@ export default function BloodBankPortal() {
                 <select
                   value={booking.bloodGroup}
                   onChange={(e) => setBooking({ ...booking, bloodGroup: e.target.value })}
-                  className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-red-500"
+                  className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
                 >
                   {BLOOD_GROUPS.map((bg) => (
                     <option key={bg} value={bg}>{formatBloodGroup(bg)}</option>
@@ -478,7 +591,7 @@ export default function BloodBankPortal() {
                   required
                   value={booking.unitsRequired}
                   onChange={(e) => setBooking({ ...booking, unitsRequired: e.target.value })}
-                  className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-red-500"
+                  className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
                 />
               </div>
             </div>
@@ -492,7 +605,7 @@ export default function BloodBankPortal() {
                   required
                   value={booking.requiredDate}
                   onChange={(e) => setBooking({ ...booking, requiredDate: e.target.value })}
-                  className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl pl-9 pr-3.5 py-2 text-sm focus:outline-none focus:border-red-500"
+                  className="w-full bg-[#0b0f17] border border-gray-700 rounded-xl pl-9 pr-3.5 py-2 text-sm"
                 />
               </div>
             </div>

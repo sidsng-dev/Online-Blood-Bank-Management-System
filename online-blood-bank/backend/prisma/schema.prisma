@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BloodGroup {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  O_POS
+  O_NEG
+  AB_POS
+  AB_NEG
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  FULFILLED
+  REJECTED
+}
+
+enum Role {
+  ADMIN
+  STAFF
+  DONOR
+}
+
+model User {
+  id               Int         @id @default(autoincrement())
+  name             String
+  email            String      @unique
+  phone            String
+  password         String
+  role             Role        @default(DONOR)
+  bloodGroup       BloodGroup?
+  city             String?
+  lastDonationDate DateTime?
+  isAvailable      Boolean     @default(true)
+  auditLogs        AuditLog[]
+  createdAt        DateTime    @default(now())
+}
+
+model BloodDeposit {
+  id           Int        @id @default(autoincrement())
+  bagNumber    String     @unique
+  bloodGroup   BloodGroup
+  units        Int        @default(1)
+  storageArea  String
+  storageDate  DateTime   @default(now())
+  expiryDate   DateTime
+  status       String     @default("AVAILABLE") // AVAILABLE, RESERVED, EXPIRED, USED
+  donorName    String?
+  donorContact String?
+  createdAt    DateTime   @default(now())
+}
+
+model BloodBooking {
+  id            Int           @id @default(autoincrement())
+  bookingCode   String        @unique @default(uuid())
+  patientName   String
+  patientPhone  String
+  hospitalName  String
+  bloodGroup    BloodGroup
+  unitsRequired Int
+  requiredDate  DateTime
+  status        BookingStatus @default(PENDING)
+  notes         String?
+  createdAt     DateTime      @default(now())
+}
+
+model EmergencyRequest {
+  id           Int                 @id @default(autoincrement())
+  patientName  String
+  contactPhone String
+  bloodGroup   BloodGroup
+  unitsNeeded  Int
+  location     String
+  urgency      String              @default("CRITICAL")
+  isFulfilled  Boolean             @default(false)
+  responses    EmergencyResponse[]
+  createdAt    DateTime            @default(now())
+}
+
+model EmergencyResponse {
+  id                 Int              @id @default(autoincrement())
+  emergencyRequestId Int
+  emergencyRequest   EmergencyRequest @relation(fields: [emergencyRequestId], references: [id], onDelete: Cascade)
+  donorName          String
+  donorPhone         String
+  bloodGroup         BloodGroup
+  notes              String?
+  createdAt          DateTime         @default(now())
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  action      String   // DEPOSIT_ADDED, BOOKING_APPROVED, BOOKING_REJECTED, EMERGENCY_POSTED, EMERGENCY_CLOSED
+  entityType  String   // BloodDeposit, BloodBooking, EmergencyRequest
+  entityId    String
+  details     String
+  performedBy Int?
+  user        User?    @relation(fields: [performedBy], references: [id])
+  createdAt   DateTime @default(now())
+}

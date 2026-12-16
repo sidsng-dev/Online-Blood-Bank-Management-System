@@ -1,23 +1,40 @@
 import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import {
   Droplet,
   LayoutDashboard,
   Database,
+  Users,
+  LogIn,
+  LogOut,
   Menu,
   X,
   Activity,
   ShieldCheck,
 } from 'lucide-react';
+import { useAuth } from './context/AuthContext';
 import BloodBankPortal from './components/BloodBankPortal';
 import InventoryPage from './pages/InventoryPage';
+import DonorsPage from './pages/DonorsPage';
+import LoginAndTrackPage from './pages/LoginAndTrackPage';
+
+function StaffRoute({ children }) {
+  const { user } = useAuth();
+  if (!user || (user.role !== 'ADMIN' && user.role !== 'STAFF')) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
 
 export default function App() {
+  const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
     { to: '/', label: 'Live Portal & Bookings', icon: LayoutDashboard, end: true },
+    { to: '/donors', label: 'Donors & Eligibility', icon: Users, end: false },
     { to: '/inventory', label: 'Central Depository', icon: Database, end: false },
+    { to: '/login', label: user ? 'Booking Tracker' : 'Staff Login & Track', icon: LogIn, end: false },
   ];
 
   const linkClass = ({ isActive }) =>
@@ -30,7 +47,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <div className="min-h-screen bg-[#0b0f17] text-gray-100 flex">
-        {/* Desktop Fixed Sidebar */}
+        {/* Desktop Sidebar */}
         <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-[#11151f] border-r border-gray-800/80 z-40">
           <div className="p-5 border-b border-gray-800/80 flex items-center gap-3">
             <div className="bg-red-600/20 border border-red-500/30 p-2 rounded-xl">
@@ -57,22 +74,38 @@ export default function App() {
             })}
           </nav>
 
-          <div className="p-4 border-t border-gray-800/80">
-            <div className="bg-[#0b0f17] border border-gray-800 rounded-xl p-3 flex items-center gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <div className="text-xs">
-                <p className="font-medium text-gray-200">Depository Online</p>
-                <p className="text-[11px] text-gray-500">Auto-expiry monitor active</p>
+          <div className="p-4 border-t border-gray-800/80 space-y-2.5">
+            {user ? (
+              <div className="bg-[#0b0f17] border border-gray-800 rounded-xl p-3 space-y-2">
+                <div className="text-xs">
+                  <p className="font-semibold text-white truncate">{user.name}</p>
+                  <p className="text-[11px] text-red-400">{user.role}</p>
+                </div>
+                <button
+                  onClick={logout}
+                  className="w-full flex items-center justify-center gap-1.5 text-xs bg-white/5 hover:bg-red-600/20 text-gray-300 hover:text-red-300 py-1.5 rounded-lg transition cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
               </div>
-            </div>
+            ) : (
+              <div className="bg-[#0b0f17] border border-gray-800 rounded-xl p-3 flex items-center gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="text-xs">
+                  <p className="font-medium text-gray-200">Depository Online</p>
+                  <p className="text-[11px] text-gray-500">Auto-expiry monitor active</p>
+                </div>
+              </div>
+            )}
           </div>
         </aside>
 
-        {/* Mobile Drawer Overlay */}
+        {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="fixed inset-0 z-50 md:hidden flex">
             <div
-              className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+              className="fixed inset-0 bg-black/60"
               onClick={() => setMobileOpen(false)}
             />
             <aside className="relative w-64 bg-[#11151f] border-r border-gray-800 p-4 flex flex-col z-10">
@@ -108,7 +141,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Content Area */}
+        {/* Main Content */}
         <div className="flex-1 md:pl-64 flex flex-col min-w-0">
           <header className="sticky top-0 z-30 bg-[#11151f]/85 backdrop-blur-md border-b border-gray-800/80 px-5 py-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -133,7 +166,16 @@ export default function App() {
           <main className="flex-1 p-5 max-w-7xl w-full mx-auto">
             <Routes>
               <Route path="/" element={<BloodBankPortal />} />
-              <Route path="/inventory" element={<InventoryPage />} />
+              <Route path="/donors" element={<DonorsPage />} />
+              <Route
+                path="/inventory"
+                element={
+                  <StaffRoute>
+                    <InventoryPage />
+                  </StaffRoute>
+                }
+              />
+              <Route path="/login" element={<LoginAndTrackPage />} />
             </Routes>
           </main>
         </div>
