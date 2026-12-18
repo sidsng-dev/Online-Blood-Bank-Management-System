@@ -1,4 +1,5 @@
 const prisma = require('../config/db');
+const { COMPATIBLE_DONORS, parseCalendarDate } = require('../../utils/bloodHelpers');
 
 async function listBookings(req, res, next) {
   try {
@@ -13,13 +14,13 @@ async function listBookings(req, res, next) {
 
 async function lookupBookings(req, res, next) {
   try {
-    const { query } = req.query;
+    const query = typeof req.query.query === 'string' ? req.query.query.trim() : '';
     if (!query) return res.status(400).json({ error: 'Provide phone number or booking code' });
 
     const matches = await prisma.bloodBooking.findMany({
       where: {
         OR: [
-          { patientPhone: { contains: query } },
+          { patientPhone: { equals: query } },
           { bookingCode: { equals: query } },
         ],
       },
@@ -33,27 +34,32 @@ async function lookupBookings(req, res, next) {
 
 async function createBooking(req, res, next) {
   try {
-    const { patientName, patientPhone, hospitalName, bloodGroup, unitsRequired, requiredDate, notes } = req.body;
+    const { patientName, patientPhone, hospitalName, bloodGroup, unitsRequired, requiredDate, notes } = req.body || {};
     const units = Number(unitsRequired);
-    const required = requiredDate ? new Date(requiredDate) : null;
+    const required = parseCalendarDate(requiredDate);
     if (
-      !patientName ||
-      !patientPhone ||
-      !hospitalName ||
-      !bloodGroup ||
-      !Number.isInteger(units) ||
+      typeof patientName !== 'string' ||
+      !patientName.trim() ||
+      typeof patientPhone !== 'string' ||
+      !patientPhone.trim() ||
+      typeof hospitalName !== 'string' ||
+      !hospitalName.trim() ||
+      !Object.prototype.hasOwnProperty.call(COMPATIBLE_DONORS, bloodGroup) ||
+      !Number.isSafeInteger(units) ||
       units < 1 ||
-      !required ||
-      Number.isNaN(required.getTime())
+      !required
     ) {
       return res.status(400).json({ error: 'All required booking fields must be valid' });
+    }
+    if (required < parseCalendarDate(new Date().toISOString().slice(0, 10))) {
+      return res.status(400).json({ error: 'Required date cannot be in the past' });
     }
 
     const booking = await prisma.bloodBooking.create({
       data: {
-        patientName,
-        patientPhone,
-        hospitalName,
+        patientName: patientName.trim(),
+        patientPhone: patientPhone.trim(),
+        hospitalName: hospitalName.trim(),
         bloodGroup,
         unitsRequired: units,
         requiredDate: required,
@@ -69,7 +75,7 @@ async function createBooking(req, res, next) {
 async function updateBookingStatus(req, res, next) {
   try {
     const id = Number(req.params.id);
-    const { status } = req.body;
+    const { status } = req.body || {};
     if (!Number.isInteger(id) || id < 1) {
       return res.status(400).json({ error: 'A valid booking ID is required' });
     }
@@ -85,7 +91,15 @@ async function updateBookingStatus(req, res, next) {
         throw err;
       }
 
-      if (status === 'APPROVED' && booking.status === 'PENDING') {
+      const canApproveOrReject = booking.status === 'PENDING' && ['APPROVED', 'REJECTED'].includes(status);
+      const canFulfill = booking.status === 'APPROVED' && status === 'FULFILLED';
+      if (!canApproveOrReject && !canFulfill) {
+        const err = new Error(`Cannot change booking from ${booking.status} to ${status}`);
+        err.statusCode = 409;
+        throw err;
+      }
+
+      if (status === 'APPROVED') {
         const bags = await tx.bloodDeposit.findMany({
           where: {
             bloodGroup: booking.bloodGroup,
@@ -109,13 +123,23 @@ async function updateBookingStatus(req, res, next) {
           if (remaining <= 0) break;
           const deduct = Math.min(bag.units, remaining);
           const nextUnits = bag.units - deduct;
-          await tx.bloodDeposit.update({
-            where: { id: bag.id },
+          const reservation = await tx.bloodDeposit.updateMany({
+            where: {
+              id: bag.id,
+              units: bag.units,
+              status: 'AVAILABLE',
+              expiryDate: { gt: new Date() },
+            },
             data: {
               units: nextUnits,
               status: nextUnits === 0 ? 'USED' : 'AVAILABLE',
             },
           });
+          if (reservation.count !== 1) {
+            const err = new Error('Inventory changed during approval. Refresh and retry.');
+            err.statusCode = 409;
+            throw err;
+          }
           usedBags.push(`${bag.bagNumber}(-${deduct})`);
           remaining -= deduct;
         }

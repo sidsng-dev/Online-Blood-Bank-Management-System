@@ -1,10 +1,10 @@
 const prisma = require('../config/db');
+const { COMPATIBLE_DONORS } = require('../../utils/bloodHelpers');
 
 async function listEmergencies(req, res, next) {
   try {
     const emergencies = await prisma.emergencyRequest.findMany({
       where: { isFulfilled: false },
-      include: { responses: true },
       orderBy: { createdAt: 'desc' },
     });
     res.json(emergencies);
@@ -15,9 +15,21 @@ async function listEmergencies(req, res, next) {
 
 async function createEmergency(req, res, next) {
   try {
-    const { patientName, contactPhone, bloodGroup, unitsNeeded, location, urgency } = req.body;
+    const { patientName, contactPhone, bloodGroup, unitsNeeded, location, urgency } = req.body || {};
     const units = Number(unitsNeeded);
-    if (!patientName || !contactPhone || !bloodGroup || !location || !Number.isInteger(units) || units < 1) {
+    const requestUrgency = urgency || 'CRITICAL';
+    if (
+      typeof patientName !== 'string' ||
+      !patientName.trim() ||
+      typeof contactPhone !== 'string' ||
+      !contactPhone.trim() ||
+      !Object.prototype.hasOwnProperty.call(COMPATIBLE_DONORS, bloodGroup) ||
+      typeof location !== 'string' ||
+      !location.trim() ||
+      !Number.isSafeInteger(units) ||
+      units < 1 ||
+      !['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(requestUrgency)
+    ) {
       return res.status(400).json({
         error: 'Patient name, contact phone, blood group, location, and a valid unit count are required',
       });
@@ -25,12 +37,12 @@ async function createEmergency(req, res, next) {
 
     const item = await prisma.emergencyRequest.create({
       data: {
-        patientName,
-        contactPhone,
+        patientName: patientName.trim(),
+        contactPhone: contactPhone.trim(),
         bloodGroup,
         unitsNeeded: units,
-        location,
-        urgency: urgency || 'CRITICAL',
+        location: location.trim(),
+        urgency: requestUrgency,
       },
     });
     res.status(201).json(item);
@@ -42,11 +54,17 @@ async function createEmergency(req, res, next) {
 async function respondToEmergency(req, res, next) {
   try {
     const emergencyRequestId = Number(req.params.id);
-    const { donorName, donorPhone, bloodGroup, notes } = req.body;
+    const { donorName, donorPhone, bloodGroup, notes } = req.body || {};
     if (!Number.isInteger(emergencyRequestId) || emergencyRequestId < 1) {
       return res.status(400).json({ error: 'A valid emergency request ID is required' });
     }
-    if (!donorName || !donorPhone || !bloodGroup) {
+    if (
+      typeof donorName !== 'string' ||
+      !donorName.trim() ||
+      typeof donorPhone !== 'string' ||
+      !donorPhone.trim() ||
+      !Object.prototype.hasOwnProperty.call(COMPATIBLE_DONORS, bloodGroup)
+    ) {
       return res.status(400).json({ error: 'Donor name, phone, and blood group are required' });
     }
 
@@ -64,8 +82,8 @@ async function respondToEmergency(req, res, next) {
     const pledge = await prisma.emergencyResponse.create({
       data: {
         emergencyRequestId,
-        donorName,
-        donorPhone,
+        donorName: donorName.trim(),
+        donorPhone: donorPhone.trim(),
         bloodGroup,
         notes: notes || null,
       },

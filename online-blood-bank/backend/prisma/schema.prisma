@@ -39,8 +39,10 @@ model User {
   role             Role        @default(DONOR)
   bloodGroup       BloodGroup?
   city             String?
+  dateOfBirth      DateTime?
   lastDonationDate DateTime?
   isAvailable      Boolean     @default(true)
+  donations        BloodDeposit[] @relation("DonorDeposits")
   auditLogs        AuditLog[]
   createdAt        DateTime    @default(now())
 }
@@ -52,8 +54,12 @@ model BloodDeposit {
   units        Int        @default(1)
   storageArea  String
   storageDate  DateTime   @default(now())
+  donationDate DateTime?
   expiryDate   DateTime
   status       String     @default("AVAILABLE") // AVAILABLE, RESERVED, EXPIRED, USED
+  donatedUnits Int?
+  donorId      Int?
+  donor        User?      @relation("DonorDeposits", fields: [donorId], references: [id], onDelete: SetNull)
   donorName    String?
   donorContact String?
   createdAt    DateTime   @default(now())

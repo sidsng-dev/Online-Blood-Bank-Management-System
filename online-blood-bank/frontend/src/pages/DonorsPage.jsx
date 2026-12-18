@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MapPin, Phone, CheckCircle, Clock, UserPlus, X } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { BLOOD_GROUPS, formatBloodGroup, formatDate } from '../utils/formatters';
@@ -10,6 +10,7 @@ const EMPTY_FORM = {
   password: '',
   bloodGroup: 'O_POS',
   city: '',
+  dateOfBirth: '',
   lastDonationDate: '',
 };
 
@@ -21,7 +22,7 @@ export default function DonorsPage() {
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
 
-  const loadDonors = async () => {
+  const loadDonors = useCallback(async () => {
     try {
       const params = {};
       if (filterGroup) params.bloodGroup = filterGroup;
@@ -31,11 +32,11 @@ export default function DonorsPage() {
     } catch {
       setMsg('Could not load the donor directory.');
     }
-  };
+  }, [filterGroup, filterCity]);
 
   useEffect(() => {
     loadDonors();
-  }, [filterGroup, filterCity]);
+  }, [loadDonors]);
 
   const handleRegisterDonor = async (event) => {
     event.preventDefault();
@@ -55,7 +56,7 @@ export default function DonorsPage() {
       <div className="page-heading">
         <div>
           <h1>Donor directory</h1>
-          <p>Eligibility and contact details for local blood donors.</p>
+          <p>Registered donors and their recorded donation history. Only deposited blood appears in inventory.</p>
         </div>
         <button
           type="button"
@@ -79,12 +80,17 @@ export default function DonorsPage() {
             <input className="field" type="text" required placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <input className="field" type="email" required placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             <input className="field" type="tel" required placeholder="Phone number" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            <input className="field" type="password" required placeholder="Password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            <input className="field" type="password" required minLength="8" placeholder="Password (at least 8 characters)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             <select className="field" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}>
               {BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}
             </select>
             <input className="field" type="text" required placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-            <input className="field" type="date" value={form.lastDonationDate} onChange={(e) => setForm({ ...form, lastDonationDate: e.target.value })} />
+            <label className="text-xs text-[#77796f]">Date of birth
+              <input className="field mt-1" required type="date" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} />
+            </label>
+            <label className="text-xs text-[#77796f]">Last donated (leave blank if first donation)
+              <input className="field mt-1" type="date" value={form.lastDonationDate} onChange={(e) => setForm({ ...form, lastDonationDate: e.target.value })} />
+            </label>
             <button type="submit" className="primary-button">Save profile</button>
           </div>
         </form>
@@ -107,13 +113,17 @@ export default function DonorsPage() {
                 <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#9a9b94]">Blood group</p>
                 <p className="mt-1 font-serif text-4xl font-bold text-[#b93535]">{formatBloodGroup(donor.bloodGroup)}</p>
               </div>
-              {donor.isEligible ? (
+              {donor.isEligible === true ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#edf5f0] px-2.5 py-1 text-[10px] font-bold text-[#47745d]">
-                  <CheckCircle className="w-3 h-3" /> Eligible
+                  <CheckCircle className="w-3 h-3" /> Cooldown clear
                 </span>
-              ) : (
+              ) : donor.isEligible === false ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f7f1df] px-2.5 py-1 text-[10px] font-bold text-[#8a7041]">
                   <Clock className="w-3 h-3" /> Cooldown
+                </span>
+              ) : (
+                <span className="rounded-full bg-[#efefeb] px-2.5 py-1 text-[10px] font-bold text-[#77796f]">
+                  History needed
                 </span>
               )}
             </div>
@@ -121,7 +131,7 @@ export default function DonorsPage() {
             <div className="mt-5 border-t border-[#ecece6] pt-4">
               <h2 className="text-base font-bold text-[#343633]">{donor.name}</h2>
               <p className="mt-1 flex items-center gap-1.5 text-xs text-[#77796f]"><MapPin className="w-3.5 h-3.5" />{donor.city || 'Location not specified'}</p>
-              <p className="mt-2 text-[11px] text-[#9a9b94]">Last donated: {donor.lastDonationDate ? formatDate(donor.lastDonationDate) : 'First-time donor'}</p>
+              <p className="mt-2 text-[11px] text-[#9a9b94]">Last donated: {donor.lastDonationDate ? formatDate(donor.lastDonationDate) : 'No date on file'}</p>
             </div>
 
             <a href={`tel:${donor.phone}`} className="secondary-button mt-4 w-full">

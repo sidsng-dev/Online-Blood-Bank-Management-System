@@ -9,10 +9,14 @@ const { authenticate, authorizeRoles } = require('../middleware/authMiddleware')
 // Auth & Donor Directory
 router.post('/auth/register', authCtrl.register);
 router.post('/auth/login', authCtrl.login);
+router.get('/auth/me', authenticate, authorizeRoles('DONOR'), authCtrl.getMyProfile);
+router.patch('/auth/me', authenticate, authorizeRoles('DONOR'), authCtrl.updateMyProfile);
 router.get('/donors', authCtrl.listDonors);
+router.patch('/donors/:id', authenticate, authorizeRoles('ADMIN', 'STAFF'), authCtrl.updateDonor);
+router.get('/donor/donations', authenticate, authorizeRoles('DONOR'), depositCtrl.getDonorDonationHistory);
 
 // Deposits, CSV & Audit Logs
-router.get('/deposits', depositCtrl.getDeposits);
+router.get('/deposits', authenticate, authorizeRoles('ADMIN', 'STAFF'), depositCtrl.getDeposits);
 router.get('/deposits/summary', depositCtrl.getAvailabilitySummary);
 router.get('/deposits/export/csv', authenticate, authorizeRoles('ADMIN', 'STAFF'), depositCtrl.exportDepositsCsv);
 router.post('/deposits', authenticate, authorizeRoles('ADMIN', 'STAFF'), depositCtrl.createDeposit);
