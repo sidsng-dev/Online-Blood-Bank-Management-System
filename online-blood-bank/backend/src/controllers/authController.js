@@ -91,6 +91,42 @@ async function updateMyProfile(req, res, next) {
   }
 }
 
+async function deleteMyAccount(req, res, next) {
+  try {
+    const { password } = req.body || {};
+    if (typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'Your password is required to delete your account' });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { id: true, role: true, password: true },
+    });
+    if (!user || user.role !== 'DONOR') {
+      return res.status(404).json({ error: 'Donor account not found' });
+    }
+    if (!(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({ error: 'Password is incorrect' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.bloodDeposit.updateMany({
+        where: { donorId: user.id },
+        data: { donorId: null, donorName: 'Former donor', donorContact: null },
+      });
+      await tx.auditLog.updateMany({
+        where: { performedBy: user.id },
+        data: { performedBy: null },
+      });
+      await tx.user.delete({ where: { id: user.id } });
+    });
+
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function updateDonor(req, res, next) {
   try {
     const id = Number(req.params.id);
@@ -98,38 +134,25 @@ async function updateDonor(req, res, next) {
       return res.status(400).json({ error: 'A valid donor ID is required' });
     }
 
-    const { name, email, phone, bloodGroup, city } = req.body || {};
+    const { name, phone, bloodGroup, city } = req.body || {};
     const cleanName = typeof name === 'string' ? name.trim() : '';
-    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
     const cleanCity = typeof city === 'string' ? city.trim() : '';
     if (
       !cleanName ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
       !cleanPhone ||
       !cleanCity ||
       !Object.prototype.hasOwnProperty.call(COMPATIBLE_DONORS, bloodGroup)
     ) {
-      return res.status(400).json({ error: 'Name, valid email, phone, blood group, and city are required' });
+      return res.status(400).json({ error: 'Name, phone, blood group, and city are required' });
     }
 
     const donor = await prisma.user.findFirst({ where: { id, role: 'DONOR' }, select: { id: true } });
     if (!donor) return res.status(404).json({ error: 'Donor not found' });
 
-    const duplicateEmail = await prisma.user.findFirst({
-      where: {
-        id: { not: id },
-        email: { equals: cleanEmail, mode: 'insensitive' },
-      },
-      select: { id: true },
-    });
-    if (duplicateEmail) {
-      return res.status(409).json({ error: 'Email already registered' });
-    }
-
     const updated = await prisma.user.update({
       where: { id },
-      data: { name: cleanName, email: cleanEmail, phone: cleanPhone, bloodGroup, city: cleanCity },
+      data: { name: cleanName, phone: cleanPhone, bloodGroup, city: cleanCity },
       select: { id: true, name: true, email: true, phone: true, bloodGroup: true, city: true },
     });
     res.json(updated);
@@ -310,5 +333,6 @@ module.exports = {
   listDonors,
   getMyProfile,
   updateMyProfile,
+  deleteMyAccount,
   updateDonor,
 };

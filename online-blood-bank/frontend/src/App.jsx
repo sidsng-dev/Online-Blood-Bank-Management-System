@@ -5,11 +5,13 @@ import {
   LayoutDashboard,
   Database,
   Users,
+  UserRound,
   LogIn,
   LogOut,
   Menu,
   X,
   ShieldCheck,
+  SlidersHorizontal,
 } from 'lucide-react';
 import './App.css';
 import { useAuth } from './context/AuthContext';
@@ -17,6 +19,7 @@ import BloodBankPortal from './components/BloodBankPortal';
 import InventoryPage from './pages/InventoryPage';
 import DonorsPage from './pages/DonorsPage';
 import LoginAndTrackPage from './pages/LoginAndTrackPage';
+import DonorPortalPage from './pages/DonorPortalPage';
 
 function StaffRoute({ children }) {
   const { user } = useAuth();
@@ -26,15 +29,37 @@ function StaffRoute({ children }) {
   return children;
 }
 
+function AdminRoute({ children }) {
+  const { user } = useAuth();
+  if (!user || user.role !== 'ADMIN') {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
+
+function DonorRoute({ children }) {
+  const { user } = useAuth();
+  if (!user || user.role !== 'DONOR') {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
+
 export default function App() {
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isOperator = user?.role === 'ADMIN' || user?.role === 'STAFF';
 
   const navItems = [
-    { to: '/', label: 'Blood Bank Portal', icon: LayoutDashboard, end: true },
-    { to: '/donors', label: 'Donors & Eligibility', icon: Users, end: false },
-    { to: '/inventory', label: 'Central Depository', icon: Database, end: false },
-    { to: '/login', label: user ? 'Booking Tracker' : 'Staff Login & Track', icon: LogIn, end: false },
+    { to: '/', label: 'Community dashboard', icon: LayoutDashboard, end: true },
+    ...(isOperator || !user ? [{ to: '/donors', label: isOperator ? 'Donor records' : 'Donor directory', icon: Users, end: false }] : []),
+    ...(user?.role === 'DONOR' ? [
+      { to: '/donor', label: 'My donor account', icon: UserRound, end: false },
+      { to: '/donors', label: 'Donor directory', icon: Users, end: false },
+    ] : []),
+    ...(user?.role === 'STAFF' ? [{ to: '/inventory', label: 'Staff workspace', icon: Database, end: false }] : []),
+    ...(user?.role === 'ADMIN' ? [{ to: '/admin', label: 'Administrator workspace', icon: SlidersHorizontal, end: false }] : []),
+    { to: '/login', label: user ? 'Booking tracker' : 'Sign in', icon: LogIn, end: false },
   ];
 
   const linkClass = ({ isActive }) =>
@@ -50,8 +75,8 @@ export default function App() {
               <Droplet className="w-5 h-5" />
             </div>
             <div>
-              <h1>HemoVault</h1>
-              <p>Community blood network</p>
+              <h1>JeevanSetu</h1>
+              <p>रक्तदान · जीवनदान</p>
             </div>
           </div>
 
@@ -105,7 +130,7 @@ export default function App() {
             <aside className="mobile-sidebar">
               <div className="mobile-brand">
                 <span>
-                  <Droplet className="w-4 h-4" /> HemoVault
+                  <Droplet className="w-4 h-4" /> JeevanSetu
                 </span>
                 <button
                   onClick={() => setMobileOpen(false)}
@@ -145,12 +170,12 @@ export default function App() {
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <span>Central blood services</span>
+              <span>{user?.role === 'ADMIN' ? 'Administrator workspace' : user?.role === 'STAFF' ? 'Blood-bank operations' : user?.role === 'DONOR' ? 'Donor services' : 'Community blood services'}</span>
             </div>
 
             <span className="live-status">
               <span />
-              Portal
+              {user?.role || 'Community'}
             </span>
           </header>
 
@@ -159,11 +184,27 @@ export default function App() {
               <Route path="/" element={<BloodBankPortal />} />
               <Route path="/donors" element={<DonorsPage />} />
               <Route
+                path="/donor"
+                element={
+                  <DonorRoute>
+                    <DonorPortalPage />
+                  </DonorRoute>
+                }
+              />
+              <Route
                 path="/inventory"
                 element={
                   <StaffRoute>
                     <InventoryPage />
                   </StaffRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <AdminRoute>
+                    <InventoryPage />
+                  </AdminRoute>
                 }
               />
               <Route path="/login" element={<LoginAndTrackPage />} />

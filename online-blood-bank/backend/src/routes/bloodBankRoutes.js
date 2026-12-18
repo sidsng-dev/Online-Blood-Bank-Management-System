@@ -11,6 +11,7 @@ router.post('/auth/register', authCtrl.register);
 router.post('/auth/login', authCtrl.login);
 router.get('/auth/me', authenticate, authorizeRoles('DONOR'), authCtrl.getMyProfile);
 router.patch('/auth/me', authenticate, authorizeRoles('DONOR'), authCtrl.updateMyProfile);
+router.delete('/auth/me', authenticate, authorizeRoles('DONOR'), authCtrl.deleteMyAccount);
 router.get('/donors', authCtrl.listDonors);
 router.patch('/donors/:id', authenticate, authorizeRoles('ADMIN', 'STAFF'), authCtrl.updateDonor);
 router.get('/donor/donations', authenticate, authorizeRoles('DONOR'), depositCtrl.getDonorDonationHistory);

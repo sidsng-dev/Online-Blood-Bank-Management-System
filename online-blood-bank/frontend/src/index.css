@@ -2,8 +2,8 @@
 
 @layer base {
   body {
-    background-color: #f7f6f2;
-    color: #252625;
+    background-color: #f8f6f0;
+    color: #29273a;
     margin: 0;
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -14,13 +14,13 @@
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #0b0f17;
+    background: #312f53;
   }
   ::-webkit-scrollbar-thumb {
-    background: #1f2937;
+    background: #68658a;
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #374151;
+    background: #8581a4;
   }
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { MapPin, Phone, CheckCircle, Clock, UserPlus, X } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 import { BLOOD_GROUPS, formatBloodGroup, formatDate } from '../utils/formatters';
 
 const EMPTY_FORM = {
@@ -15,12 +16,16 @@ const EMPTY_FORM = {
 };
 
 export default function DonorsPage() {
+  const { user } = useAuth();
   const [donors, setDonors] = useState([]);
   const [filterGroup, setFilterGroup] = useState('');
   const [filterCity, setFilterCity] = useState('');
   const [showRegister, setShowRegister] = useState(false);
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState(null);
+  const canEditDonors = user?.role === 'ADMIN' || user?.role === 'STAFF';
 
   const loadDonors = useCallback(async () => {
     try {
@@ -48,6 +53,29 @@ export default function DonorsPage() {
       loadDonors();
     } catch (err) {
       setMsg(err.response?.data?.error || 'Registration failed.');
+    }
+  };
+
+  const startEditing = (donor) => {
+    setEditingId(donor.id);
+    setEditForm({
+      name: donor.name,
+      phone: donor.phone,
+      bloodGroup: donor.bloodGroup,
+      city: donor.city,
+    });
+  };
+
+  const saveDonor = async (event) => {
+    event.preventDefault();
+    try {
+      await axiosClient.patch(`/donors/${editingId}`, editForm);
+      setMsg('Donor profile updated.');
+      setEditingId(null);
+      setEditForm(null);
+      loadDonors();
+    } catch (err) {
+      setMsg(err.response?.data?.error || 'Could not update donor profile.');
     }
   };
 
@@ -134,15 +162,45 @@ export default function DonorsPage() {
               <p className="mt-2 text-[11px] text-[#9a9b94]">Last donated: {donor.lastDonationDate ? formatDate(donor.lastDonationDate) : 'No date on file'}</p>
             </div>
 
-            <a href={`tel:${donor.phone}`} className="secondary-button mt-4 w-full">
-              <Phone className="w-3.5 h-3.5 text-[#b93535]" /> {donor.phone}
-            </a>
+            <div className="mt-4 flex gap-2">
+              <a href={`tel:${donor.phone}`} className="secondary-button min-w-0 flex-1">
+                <Phone className="w-3.5 h-3.5 text-[#b93535]" /> {donor.phone}
+              </a>
+              {canEditDonors && (
+                <button type="button" onClick={() => startEditing(donor)} className="secondary-button" aria-label={`Edit ${donor.name}`}>
+                  Edit
+                </button>
+              )}
+            </div>
+            {editingId === donor.id && editForm && (
+              <form onSubmit={saveDonor} className="mt-4 space-y-2 border-t border-[#ecece6] pt-4">
+                <input className="field" required placeholder="Name" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+                <input className="field" required type="tel" placeholder="Phone" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+                <select className="field" value={editForm.bloodGroup} onChange={(e) => setEditForm({ ...editForm, bloodGroup: e.target.value })}>{BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}</select>
+                <input className="field" required placeholder="City" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} />
+                <div className="flex gap-2">
+                  <button type="submit" className="primary-button">Save</button>
+                  <button type="button" onClick={() => { setEditingId(null); setEditForm(null); }} className="secondary-button">Cancel</button>
+                </div>
+              </form>
+            )}
           </article>
         ))}
       </div>
 
       {donors.length === 0 && (
-        <div className="panel py-14 text-center text-sm text-[#77796f]">No matching donor records found.</div>
+        <div className="panel donor-empty-state" aria-live="polite">
+          <div className="donor-empty-icon"><UserPlus className="h-5 w-5" /></div>
+          <h2>{filterGroup || filterCity ? 'No donors match these filters' : 'No donor profiles are listed yet'}</h2>
+          <p>{filterGroup || filterCity
+            ? 'Try another blood group or city, or clear the filters to see the full directory.'
+            : 'A profile appears here once its blood group, city and contact details are complete.'}</p>
+          {filterGroup || filterCity ? (
+            <button type="button" onClick={() => { setFilterGroup(''); setFilterCity(''); }} className="secondary-button">Clear filters</button>
+          ) : (
+            <button type="button" onClick={() => setShowRegister(true)} className="primary-button">Add a donor profile</button>
+          )}
+        </div>
       )}
     </div>
   );
