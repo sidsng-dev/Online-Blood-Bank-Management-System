@@ -244,7 +244,7 @@ The frontend and API are separate services. This repository includes a Render Bl
 - Create the Render service from the Blueprint in this repository; it supplies the backend root directory, build/start commands, health check, and generated secrets.
 - Root directory: `online-blood-bank/backend`
 - Install/build command: `npm ci && npx prisma generate`
-- Start command: `npm start`
+- Start command: `npx prisma db push && npm start` (the Blueprint applies the Prisma schema before starting the API).
 - Set `DATABASE_URL`, `JWT_SECRET`, `STAFF_REGISTRATION_CODE`, `NODE_ENV=production`, and `CORS_ORIGIN`.
 - Set `CORS_ORIGIN` to the exact deployed frontend origin (scheme and hostname, no path). Multiple origins may be comma-separated.
 - Run `npx prisma db push` against the production database only after reviewing the schema change and confirming a database backup.
