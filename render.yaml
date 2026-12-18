@@ -2,6 +2,7 @@ services:
   - type: web
     name: jeevansetu-api
     runtime: node
+    plan: free
     rootDir: online-blood-bank/backend
     buildCommand: npm ci && npx prisma generate
     startCommand: npm start
@@ -22,5 +23,6 @@ services:
 
 databases:
   - name: jeevansetu-db
+    plan: free
     databaseName: jeevansetu
     user: jeevansetu

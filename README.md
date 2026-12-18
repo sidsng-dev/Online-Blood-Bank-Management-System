@@ -250,6 +250,8 @@ The frontend and API are separate services. This repository includes a Render Bl
 - Run `npx prisma db push` against the production database only after reviewing the schema change and confirming a database backup.
 - Configure the service health check as `/api/health`.
 
+The Blueprint uses Render's free plans. Free web services can spin down while idle, and free Postgres databases expire after 30 days; this setup is for a demo, not durable production service. Review [Render's free-instance limits](https://render.com/docs/free) before using it.
+
 Do not use the demo seed in production. Configure production environment variables in the hosting provider's secret settings; do not upload local `.env` files.
 
 ## Security and privacy
