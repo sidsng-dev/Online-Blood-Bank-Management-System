@@ -1,19 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Plus,
-  Check,
-  X,
-  PackageCheck,
-  Search,
-  Clock,
-  Download,
-  History,
-  AlertCircle,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, Check, Download, History, PackageCheck, Search, X } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { BLOOD_GROUPS, formatBloodGroup, formatDate, getDaysUntil } from '../utils/formatters';
 
 const LOW_STOCK_THRESHOLD = 3;
+const INITIAL_FORM = {
+  bagNumber: '',
+  bloodGroup: 'O_POS',
+  units: 1,
+  storageArea: 'Main Bank - Fridge A1',
+  storageDate: new Date().toISOString().split('T')[0],
+  donorName: '',
+  donorContact: '',
+};
 
 export default function InventoryPage() {
   const [deposits, setDeposits] = useState([]);
@@ -22,28 +21,20 @@ export default function InventoryPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [error, setError] = useState('');
-  const [form, setForm] = useState({
-    bagNumber: '',
-    bloodGroup: 'O_POS',
-    units: 1,
-    storageArea: 'Main Bank - Fridge A1',
-    storageDate: new Date().toISOString().split('T')[0],
-    donorName: '',
-    donorContact: '',
-  });
+  const [form, setForm] = useState(INITIAL_FORM);
 
   const loadAll = async () => {
     try {
-      const [depRes, bookRes, logRes] = await Promise.all([
+      const [depositRes, bookingRes, logRes] = await Promise.all([
         axiosClient.get('/deposits'),
         axiosClient.get('/bookings'),
         axiosClient.get('/audit-logs'),
       ]);
-      setDeposits(depRes.data);
-      setBookings(bookRes.data);
+      setDeposits(depositRes.data);
+      setBookings(bookingRes.data);
       setAuditLogs(logRes.data);
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to load depository data');
+      setError(err.response?.data?.error || 'Failed to load depository data.');
     }
   };
 
@@ -51,363 +42,138 @@ export default function InventoryPage() {
     loadAll();
   }, []);
 
-  const handleAddDeposit = async (e) => {
-    e.preventDefault();
+  const addDeposit = async (event) => {
+    event.preventDefault();
     setError('');
     try {
       await axiosClient.post('/deposits', form);
-      setForm({ ...form, bagNumber: '', donorName: '', donorContact: '' });
+      setForm({ ...INITIAL_FORM, bagNumber: '' });
       loadAll();
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to add deposit');
+      setError(err.response?.data?.error || 'Failed to add deposit.');
     }
   };
 
-  const handleBookingAction = async (id, status) => {
+  const updateBooking = async (id, status) => {
     setError('');
     try {
       await axiosClient.patch(`/bookings/${id}/status`, { status });
       loadAll();
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not update booking');
+      setError(err.response?.data?.error || 'Could not update booking.');
     }
   };
 
-  const handleExportCsv = async () => {
+  const exportCsv = async () => {
     try {
       const res = await axiosClient.get('/deposits/export/csv', { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', 'blood-depository-report.csv');
+      link.download = 'blood-depository-report.csv';
       document.body.appendChild(link);
       link.click();
       link.remove();
-    } catch (err) {
-      setError('Failed to export CSV report');
+      window.URL.revokeObjectURL(url);
+    } catch {
+      setError('Failed to export CSV report.');
     }
   };
 
   const statusBadge = (status) => {
     const styles = {
-      AVAILABLE: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-      USED: 'bg-gray-700/40 text-gray-400 border-gray-600/30',
-      EXPIRED: 'bg-red-500/15 text-red-400 border-red-500/30',
-      PENDING: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-      APPROVED: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-      REJECTED: 'bg-red-500/15 text-red-400 border-red-500/30',
+      AVAILABLE: 'bg-[#edf5f0] text-[#47745d]',
+      USED: 'bg-[#efefeb] text-[#77796f]',
+      EXPIRED: 'bg-[#f8ecec] text-[#963030]',
+      PENDING: 'bg-[#f6f0dd] text-[#806a3f]',
+      APPROVED: 'bg-[#edf5f0] text-[#47745d]',
+      REJECTED: 'bg-[#f8ecec] text-[#963030]',
     };
-    return (
-      <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${styles[status] || styles.USED}`}>
-        {status}
-      </span>
-    );
+    return <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${styles[status] || styles.USED}`}>{status}</span>;
   };
 
-  const availableByGroup = BLOOD_GROUPS.map((bg) => {
-    const units = deposits
-      .filter((d) => d.bloodGroup === bg && d.status === 'AVAILABLE')
-      .reduce((sum, d) => sum + d.units, 0);
-    return { bloodGroup: bg, units, isLow: units < LOW_STOCK_THRESHOLD };
+  const availableByGroup = BLOOD_GROUPS.map((bloodGroup) => {
+    const units = deposits.filter((deposit) => deposit.bloodGroup === bloodGroup && deposit.status === 'AVAILABLE').reduce((sum, deposit) => sum + deposit.units, 0);
+    return { bloodGroup, units, isLow: units < LOW_STOCK_THRESHOLD };
   });
-  const maxGroupUnits = Math.max(1, ...availableByGroup.map((g) => g.units));
+  const maxUnits = Math.max(1, ...availableByGroup.map((group) => group.units));
 
-  const filteredDeposits = deposits.filter((d) => {
-    const matchesStatus = statusFilter === 'ALL' || d.status === statusFilter;
-    const q = searchTerm.toLowerCase();
-    const matchesQuery =
-      !q ||
-      d.bagNumber.toLowerCase().includes(q) ||
-      d.storageArea.toLowerCase().includes(q) ||
-      formatBloodGroup(d.bloodGroup).toLowerCase().includes(q);
+  const filteredDeposits = deposits.filter((deposit) => {
+    const matchesStatus = statusFilter === 'ALL' || deposit.status === statusFilter;
+    const query = searchTerm.toLowerCase();
+    const matchesQuery = !query || deposit.bagNumber.toLowerCase().includes(query) || deposit.storageArea.toLowerCase().includes(query) || formatBloodGroup(deposit.bloodGroup).toLowerCase().includes(query);
     return matchesStatus && matchesQuery;
   });
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-white">Central Depository & Booking Approvals</h1>
-          <p className="text-xs text-gray-400 mt-0.5">
-            Log deposits, monitor low stock & expiry windows, export CSV reports, and approve FIFO bookings.
-          </p>
-        </div>
-
-        <button
-          onClick={handleExportCsv}
-          className="flex items-center gap-2 bg-[#11151f] hover:bg-white/5 border border-gray-700 text-gray-200 text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer"
-        >
-          <Download className="w-4 h-4 text-red-400" />
-          Export CSV
-        </button>
+    <div>
+      <div className="page-heading">
+        <div><h1>Central depository</h1><p>Deposits, booking approvals and inventory audit trail.</p></div>
+        <button type="button" onClick={exportCsv} className="secondary-button"><Download className="w-4 h-4" />Export CSV</button>
       </div>
 
-      {error && (
-        <div className="bg-red-500/15 border border-red-500/40 text-red-300 px-4 py-3 rounded-xl text-sm">
-          {error}
-        </div>
-      )}
+      {error && <div className="mb-5 rounded-lg border border-[#eccdcd] bg-[#fff7f7] px-4 py-3 text-xs text-[#963030]">{error}</div>}
 
-      {/* Stock Analytics & Low-Stock Threshold Bars */}
-      <div className="bg-[#11151f] border border-gray-800 rounded-xl p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-            Available Stock Distribution (Low Stock Alert &lt; {LOW_STOCK_THRESHOLD} Units)
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {availableByGroup.map((g) => {
-            const pct = Math.min(100, Math.round((g.units / maxGroupUnits) * 100));
-            return (
-              <div key={g.bloodGroup} className="bg-[#0b0f17] border border-gray-800 rounded-xl p-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-red-400">{formatBloodGroup(g.bloodGroup)}</span>
-                  {g.isLow ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-400">
-                      <AlertCircle className="w-3 h-3" /> Low ({g.units}u)
-                    </span>
-                  ) : (
-                    <span className="font-semibold text-gray-200">{g.units}u</span>
-                  )}
-                </div>
-                <div className="w-full h-2 bg-gray-800 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${g.isLow ? 'bg-amber-500' : 'bg-red-500'}`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Add Deposit Form */}
-      <form
-        onSubmit={handleAddDeposit}
-        className="bg-[#11151f] border border-gray-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
-      >
-        <input
-          type="text"
-          placeholder="Bag ID (BAG-1004)"
-          required
-          value={form.bagNumber}
-          onChange={(e) => setForm({ ...form, bagNumber: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
-        />
-        <select
-          value={form.bloodGroup}
-          onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
-        >
-          {BLOOD_GROUPS.map((bg) => (
-            <option key={bg} value={bg}>{formatBloodGroup(bg)}</option>
+      <section className="panel mb-5 p-5">
+        <div className="mb-4 flex items-center justify-between"><h2 className="section-title">Available stock</h2><span className="text-[11px] text-[#96978f]">Low at fewer than {LOW_STOCK_THRESHOLD} units</span></div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {availableByGroup.map((group) => (
+            <div key={group.bloodGroup} className="border-l-2 border-[#dedfd8] px-3 py-1">
+              <div className="flex items-center justify-between"><span className="font-serif text-xl font-bold text-[#963030]">{formatBloodGroup(group.bloodGroup)}</span>{group.isLow ? <span className="flex items-center gap-1 text-[10px] font-bold text-[#96783f]"><AlertCircle className="w-3 h-3" />Low</span> : <span className="text-xs font-bold text-[#555750]">{group.units}u</span>}</div>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#ecece6]"><div className={`h-full rounded-full ${group.isLow ? 'bg-[#c49a49]' : 'bg-[#b93535]'}`} style={{ width: `${Math.min(100, Math.round(group.units / maxUnits * 100))}%` }} /></div>
+            </div>
           ))}
-        </select>
-        <input
-          type="number"
-          min="1"
-          placeholder="Units"
-          required
-          value={form.units}
-          onChange={(e) => setForm({ ...form, units: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
-        />
-        <input
-          type="text"
-          placeholder="Storage Area"
-          required
-          value={form.storageArea}
-          onChange={(e) => setForm({ ...form, storageArea: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
-        />
-        <input
-          type="date"
-          required
-          value={form.storageDate}
-          onChange={(e) => setForm({ ...form, storageDate: e.target.value })}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
-        />
-        <button
-          type="submit"
-          className="flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Add Deposit
-        </button>
+        </div>
+      </section>
+
+      <form onSubmit={addDeposit} className="panel mb-5 p-5">
+        <h2 className="section-title mb-4">Log new deposit</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <input className="field" required placeholder="Bag ID" value={form.bagNumber} onChange={(e) => setForm({ ...form, bagNumber: e.target.value })} />
+          <select className="field" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}>{BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}</select>
+          <input className="field" required type="number" min="1" value={form.units} onChange={(e) => setForm({ ...form, units: e.target.value })} />
+          <input className="field" required placeholder="Storage area" value={form.storageArea} onChange={(e) => setForm({ ...form, storageArea: e.target.value })} />
+          <input className="field" required type="date" value={form.storageDate} onChange={(e) => setForm({ ...form, storageDate: e.target.value })} />
+          <button type="submit" className="primary-button">Add deposit</button>
+        </div>
       </form>
 
-      {/* Deposits Table */}
-      <div className="bg-[#11151f] border border-gray-800 rounded-xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-800 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <PackageCheck className="w-4 h-4 text-red-400" />
-            <h2 className="font-semibold text-sm text-white">
-              Stored Blood Deposits ({filteredDeposits.length})
-            </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search bag, fridge, group..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="bg-[#0b0f17] border border-gray-700 rounded-lg pl-8 pr-3 py-1.5 text-xs"
-              />
-            </div>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-[#0b0f17] border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="AVAILABLE">Available</option>
-              <option value="USED">Used</option>
-              <option value="EXPIRED">Expired</option>
-            </select>
+      <section className="panel mb-5 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dedfd8] px-5 py-4">
+          <div className="flex items-center gap-2"><PackageCheck className="w-4 h-4 text-[#b93535]" /><h2 className="text-sm font-bold">Stored deposits <span className="ml-1 text-[#96978f]">({filteredDeposits.length})</span></h2></div>
+          <div className="flex gap-2">
+            <div className="relative"><Search className="absolute left-3 top-1/2 w-3.5 h-3.5 -translate-y-1/2 text-[#aaa]" /><input className="field !min-h-9 !w-52 pl-8 !text-xs" placeholder="Search deposits" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
+            <select className="field !min-h-9 !w-auto !text-xs" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="ALL">All status</option><option value="AVAILABLE">Available</option><option value="USED">Used</option><option value="EXPIRED">Expired</option></select>
           </div>
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#0b0f17]/70 border-b border-gray-800 text-gray-400 text-[11px] uppercase">
-              <tr>
-                <th className="px-4 py-2.5">Bag ID</th>
-                <th className="px-4 py-2.5">Group</th>
-                <th className="px-4 py-2.5">Units</th>
-                <th className="px-4 py-2.5">Storage Area</th>
-                <th className="px-4 py-2.5">Stored On</th>
-                <th className="px-4 py-2.5">Expiry & Shelf Life</th>
-                <th className="px-4 py-2.5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-800/60">
-              {filteredDeposits.map((d) => {
-                const daysLeft = getDaysUntil(d.expiryDate);
-                return (
-                  <tr key={d.id} className="hover:bg-white/[0.02]">
-                    <td className="px-4 py-3 font-mono text-xs text-gray-200">{d.bagNumber}</td>
-                    <td className="px-4 py-3 font-bold text-red-400">{formatBloodGroup(d.bloodGroup)}</td>
-                    <td className="px-4 py-3 font-medium">{d.units}</td>
-                    <td className="px-4 py-3 text-gray-300 text-xs">{d.storageArea}</td>
-                    <td className="px-4 py-3 text-gray-400 text-xs">{formatDate(d.storageDate)}</td>
-                    <td className="px-4 py-3 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="text-gray-300">{formatDate(d.expiryDate)}</span>
-                        {d.status === 'AVAILABLE' && daysLeft !== null && (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium ${
-                              daysLeft <= 5
-                                ? 'bg-amber-500/15 text-amber-400'
-                                : 'bg-gray-800 text-gray-400'
-                            }`}
-                          >
-                            <Clock className="w-3 h-3" />
-                            {daysLeft > 0 ? `${daysLeft}d left` : 'Due'}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">{statusBadge(d.status)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead><tr><th>Bag ID</th><th>Group</th><th>Units</th><th>Storage</th><th>Stored on</th><th>Expiry</th><th>Status</th></tr></thead>
+            <tbody>{filteredDeposits.map((deposit) => { const daysLeft = getDaysUntil(deposit.expiryDate); return (
+              <tr key={deposit.id}><td className="font-mono text-[11px]">{deposit.bagNumber}</td><td className="font-bold text-[#963030]">{formatBloodGroup(deposit.bloodGroup)}</td><td>{deposit.units}</td><td>{deposit.storageArea}</td><td>{formatDate(deposit.storageDate)}</td><td>{formatDate(deposit.expiryDate)} {daysLeft !== null && daysLeft <= 5 && deposit.status === 'AVAILABLE' && <span className="ml-2 text-[10px] font-bold text-[#96783f]">{daysLeft > 0 ? `${daysLeft}d` : 'Due'}</span>}</td><td>{statusBadge(deposit.status)}</td></tr>
+            ); })}</tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      {/* Patient Bookings Table */}
-      <div className="bg-[#11151f] border border-gray-800 rounded-xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-800">
-          <h2 className="font-semibold text-sm text-white">Patient Blood Bookings ({bookings.length})</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#0b0f17]/70 border-b border-gray-800 text-gray-400 text-[11px] uppercase">
-              <tr>
-                <th className="px-4 py-2.5">Patient</th>
-                <th className="px-4 py-2.5">Contact</th>
-                <th className="px-4 py-2.5">Hospital</th>
-                <th className="px-4 py-2.5">Group & Units</th>
-                <th className="px-4 py-2.5">Needed By</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-800/60">
-              {bookings.map((b) => (
-                <tr key={b.id} className="hover:bg-white/[0.02]">
-                  <td className="px-4 py-3 font-medium text-white text-xs">{b.patientName}</td>
-                  <td className="px-4 py-3 text-gray-300 text-xs">{b.patientPhone}</td>
-                  <td className="px-4 py-3 text-gray-300 text-xs">{b.hospitalName}</td>
-                  <td className="px-4 py-3 font-semibold text-red-400 text-xs">
-                    {formatBloodGroup(b.bloodGroup)} • {b.unitsRequired} u
-                  </td>
-                  <td className="px-4 py-3 text-gray-400 text-xs">{formatDate(b.requiredDate)}</td>
-                  <td className="px-4 py-3">{statusBadge(b.status)}</td>
-                  <td className="px-4 py-3">
-                    {b.status === 'PENDING' ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => handleBookingAction(b.id, 'APPROVED')}
-                          className="p-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 cursor-pointer"
-                          title="Approve & Deduct FIFO Stock"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleBookingAction(b.id, 'REJECTED')}
-                          className="p-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-400 cursor-pointer"
-                          title="Reject"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-gray-500">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+      <section className="panel mb-5 overflow-hidden">
+        <div className="border-b border-[#dedfd8] px-5 py-4"><h2 className="text-sm font-bold">Patient bookings <span className="ml-1 text-[#96978f]">({bookings.length})</span></h2></div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead><tr><th>Patient</th><th>Contact</th><th>Hospital</th><th>Request</th><th>Needed by</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>{bookings.map((booking) => (
+              <tr key={booking.id}><td>{booking.patientName}</td><td>{booking.patientPhone}</td><td>{booking.hospitalName}</td><td className="font-bold text-[#963030]">{formatBloodGroup(booking.bloodGroup)} · {booking.unitsRequired}u</td><td>{formatDate(booking.requiredDate)}</td><td>{statusBadge(booking.status)}</td><td>{booking.status === 'PENDING' ? <div className="flex gap-1.5"><button type="button" onClick={() => updateBooking(booking.id, 'APPROVED')} title="Approve" className="grid h-8 w-8 place-items-center rounded-lg border border-[#cfe0d4] text-[#47745d] hover:bg-[#edf5f0]"><Check className="w-4 h-4" /></button><button type="button" onClick={() => updateBooking(booking.id, 'REJECTED')} title="Reject" className="grid h-8 w-8 place-items-center rounded-lg border border-[#eccdcd] text-[#963030] hover:bg-[#f8ecec]"><X className="w-4 h-4" /></button></div> : <span className="text-[#aaa]">—</span>}</td></tr>
+            ))}</tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      {/* Audit Log Panel */}
-      <div className="bg-[#11151f] border border-gray-800 rounded-xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-red-400" />
-          <h2 className="font-semibold text-sm text-white">Recent Depository Audit Trail</h2>
-        </div>
-
-        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-          {auditLogs.length === 0 ? (
-            <p className="text-xs text-gray-500">No audit entries recorded yet.</p>
-          ) : (
-            auditLogs.map((log) => (
-              <div
-                key={log.id}
-                className="bg-[#0b0f17] border border-gray-800/80 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-              >
-                <div>
-                  <span className="font-mono text-[11px] text-red-400 mr-2">{log.action}</span>
-                  <span className="text-gray-200">{log.details}</span>
-                </div>
-                <div className="text-[11px] text-gray-500">
-                  {log.user ? `${log.user.name} (${log.user.role})` : 'System'} • {formatDate(log.createdAt)}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+      <section className="panel p-5">
+        <div className="mb-4 flex items-center gap-2"><History className="w-4 h-4 text-[#b93535]" /><h2 className="text-sm font-bold">Audit trail</h2></div>
+        <div className="max-h-64 space-y-2 overflow-y-auto">{auditLogs.length === 0 ? <p className="text-xs text-[#96978f]">No audit entries recorded.</p> : auditLogs.map((log) => (
+          <div key={log.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ecece6] py-3 text-xs"><div><span className="mr-2 font-mono text-[10px] font-bold text-[#963030]">{log.action}</span><span className="text-[#555750]">{log.details}</span></div><span className="text-[10px] text-[#96978f]">{log.user ? `${log.user.name} (${log.user.role})` : 'System'} · {formatDate(log.createdAt)}</span></div>
+        ))}</div>
+      </section>
     </div>
   );
 }

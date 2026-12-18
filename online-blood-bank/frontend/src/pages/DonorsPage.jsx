@@ -1,7 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { Users, MapPin, Phone, CheckCircle, Clock, UserPlus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { MapPin, Phone, CheckCircle, Clock, UserPlus, X } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { BLOOD_GROUPS, formatBloodGroup, formatDate } from '../utils/formatters';
+
+const EMPTY_FORM = {
+  name: '',
+  email: '',
+  phone: '',
+  password: '',
+  bloodGroup: 'O_POS',
+  city: '',
+  lastDonationDate: '',
+};
 
 export default function DonorsPage() {
   const [donors, setDonors] = useState([]);
@@ -9,192 +19,121 @@ export default function DonorsPage() {
   const [filterCity, setFilterCity] = useState('');
   const [showRegister, setShowRegister] = useState(false);
   const [msg, setMsg] = useState('');
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    password: '',
-    bloodGroup: 'O_POS',
-    city: '',
-    lastDonationDate: '',
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   const loadDonors = async () => {
-    const params = {};
-    if (filterGroup) params.bloodGroup = filterGroup;
-    if (filterCity) params.city = filterCity;
-    const res = await axiosClient.get('/donors', { params });
-    setDonors(res.data);
+    try {
+      const params = {};
+      if (filterGroup) params.bloodGroup = filterGroup;
+      if (filterCity) params.city = filterCity;
+      const res = await axiosClient.get('/donors', { params });
+      setDonors(res.data);
+    } catch {
+      setMsg('Could not load the donor directory.');
+    }
   };
 
   useEffect(() => {
     loadDonors();
   }, [filterGroup, filterCity]);
 
-  const handleRegisterDonor = async (e) => {
-    e.preventDefault();
+  const handleRegisterDonor = async (event) => {
+    event.preventDefault();
     try {
       await axiosClient.post('/auth/register', { ...form, role: 'DONOR' });
-      setMsg('Donor registered and added to the live directory!');
+      setMsg('Donor profile created and added to the directory.');
       setShowRegister(false);
-      setForm({ name: '', email: '', phone: '', password: '', bloodGroup: 'O_POS', city: '', lastDonationDate: '' });
+      setForm(EMPTY_FORM);
       loadDonors();
     } catch (err) {
-      setMsg(err.response?.data?.error || 'Registration failed');
+      setMsg(err.response?.data?.error || 'Registration failed.');
     }
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div className="page-heading">
         <div>
-          <h1 className="text-xl font-bold text-white">Verified Donor Directory</h1>
-          <p className="text-xs text-gray-400">
-            Search active donors by blood group & city with 90-day donation eligibility tracking.
-          </p>
+          <h1>Donor directory</h1>
+          <p>Eligibility and contact details for local blood donors.</p>
         </div>
-
         <button
+          type="button"
           onClick={() => setShowRegister(!showRegister)}
-          className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition cursor-pointer"
+          className={showRegister ? 'secondary-button' : 'primary-button'}
         >
-          <UserPlus className="w-4 h-4" />
-          Register as Donor
+          {showRegister ? <X className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+          {showRegister ? 'Close' : 'Register donor'}
         </button>
       </div>
 
       {msg && (
-        <div className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-4 py-3 rounded-xl text-sm">
+        <div className="mb-4 border border-[#d8d9d1] bg-white px-4 py-3 text-sm text-[#555750] rounded-xl">
           {msg}
         </div>
       )}
 
       {showRegister && (
-        <form onSubmit={handleRegisterDonor} className="bg-[#11151f] border border-gray-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <input
-            type="text"
-            placeholder="Full Name"
-            required
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
-          />
-          <input
-            type="email"
-            placeholder="Email"
-            required
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
-          />
-          <input
-            type="tel"
-            placeholder="Phone Number"
-            required
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
-          />
-          <input
-            type="password"
-            placeholder="Create Password"
-            required
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
-          />
-          <select
-            value={form.bloodGroup}
-            onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
-            className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
-          >
-            {BLOOD_GROUPS.map((bg) => (
-              <option key={bg} value={bg}>{formatBloodGroup(bg)}</option>
-            ))}
-          </select>
-          <input
-            type="text"
-            placeholder="City (e.g., Kolkata)"
-            required
-            value={form.city}
-            onChange={(e) => setForm({ ...form, city: e.target.value })}
-            className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
-          />
-          <input
-            type="date"
-            title="Last Donation Date (leave blank if first time)"
-            value={form.lastDonationDate}
-            onChange={(e) => setForm({ ...form, lastDonationDate: e.target.value })}
-            className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3 py-2 text-sm"
-          />
-          <button type="submit" className="bg-red-600 hover:bg-red-700 text-white rounded-xl px-4 py-2 text-sm font-semibold cursor-pointer">
-            Save Donor Profile
-          </button>
+        <form onSubmit={handleRegisterDonor} className="panel mb-5 p-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <input className="field" type="text" required placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <input className="field" type="email" required placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <input className="field" type="tel" required placeholder="Phone number" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <input className="field" type="password" required placeholder="Password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            <select className="field" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}>
+              {BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}
+            </select>
+            <input className="field" type="text" required placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+            <input className="field" type="date" value={form.lastDonationDate} onChange={(e) => setForm({ ...form, lastDonationDate: e.target.value })} />
+            <button type="submit" className="primary-button">Save profile</button>
+          </div>
         </form>
       )}
 
-      {/* Search Filters */}
-      <div className="bg-[#11151f] border border-gray-800 rounded-xl p-4 flex flex-wrap gap-3">
-        <select
-          value={filterGroup}
-          onChange={(e) => setFilterGroup(e.target.value)}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
-        >
-          <option value="">All Blood Groups</option>
-          {BLOOD_GROUPS.map((bg) => (
-            <option key={bg} value={bg}>{formatBloodGroup(bg)}</option>
-          ))}
+      <div className="panel mb-5 flex flex-wrap gap-3 p-4">
+        <select className="field !w-auto min-w-44" value={filterGroup} onChange={(e) => setFilterGroup(e.target.value)}>
+          <option value="">All blood groups</option>
+          {BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}
         </select>
-
-        <input
-          type="text"
-          placeholder="Filter by city..."
-          value={filterCity}
-          onChange={(e) => setFilterCity(e.target.value)}
-          className="bg-[#0b0f17] border border-gray-700 rounded-xl px-3.5 py-2 text-sm"
-        />
+        <input className="field !w-auto min-w-52" type="text" placeholder="Search city" value={filterCity} onChange={(e) => setFilterCity(e.target.value)} />
+        <span className="ml-auto self-center text-xs text-[#85877f]">{donors.length} records</span>
       </div>
 
-      {/* Donor Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {donors.map((donor) => (
-          <div key={donor.id} className="bg-[#11151f] border border-gray-800 rounded-xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xl font-extrabold text-red-400">
-                {formatBloodGroup(donor.bloodGroup)}
-              </span>
+          <article key={donor.id} className="panel p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#9a9b94]">Blood group</p>
+                <p className="mt-1 font-serif text-4xl font-bold text-[#b93535]">{formatBloodGroup(donor.bloodGroup)}</p>
+              </div>
               {donor.isEligible ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 px-2.5 py-0.5 rounded-full">
-                  <CheckCircle className="w-3 h-3" /> Eligible Now
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#edf5f0] px-2.5 py-1 text-[10px] font-bold text-[#47745d]">
+                  <CheckCircle className="w-3 h-3" /> Eligible
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-500/15 text-amber-400 px-2.5 py-0.5 rounded-full">
-                  <Clock className="w-3 h-3" /> Cooldown Period
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f7f1df] px-2.5 py-1 text-[10px] font-bold text-[#8a7041]">
+                  <Clock className="w-3 h-3" /> Cooldown
                 </span>
               )}
             </div>
 
-            <div>
-              <h3 className="font-semibold text-white text-sm">{donor.name}</h3>
-              <p className="text-xs text-gray-400 flex items-center gap-1.5 mt-0.5">
-                <MapPin className="w-3.5 h-3.5 text-gray-500" />
-                {donor.city || 'Location not specified'}
-              </p>
-              <p className="text-[11px] text-gray-500 mt-1">
-                Last donated: {donor.lastDonationDate ? formatDate(donor.lastDonationDate) : 'First-time donor'}
-              </p>
+            <div className="mt-5 border-t border-[#ecece6] pt-4">
+              <h2 className="text-base font-bold text-[#343633]">{donor.name}</h2>
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-[#77796f]"><MapPin className="w-3.5 h-3.5" />{donor.city || 'Location not specified'}</p>
+              <p className="mt-2 text-[11px] text-[#9a9b94]">Last donated: {donor.lastDonationDate ? formatDate(donor.lastDonationDate) : 'First-time donor'}</p>
             </div>
 
-            <a
-              href={`tel:${donor.phone}`}
-              className="w-full flex items-center justify-center gap-2 bg-[#0b0f17] hover:bg-red-600/20 border border-gray-700 hover:border-red-500/40 text-gray-200 text-xs font-medium py-2 rounded-xl transition"
-            >
-              <Phone className="w-3.5 h-3.5 text-red-400" />
-              {donor.phone}
+            <a href={`tel:${donor.phone}`} className="secondary-button mt-4 w-full">
+              <Phone className="w-3.5 h-3.5 text-[#b93535]" /> {donor.phone}
             </a>
-          </div>
+          </article>
         ))}
       </div>
+
+      {donors.length === 0 && (
+        <div className="panel py-14 text-center text-sm text-[#77796f]">No matching donor records found.</div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import {
   Droplet,
@@ -9,9 +9,9 @@ import {
   LogOut,
   Menu,
   X,
-  Activity,
   ShieldCheck,
 } from 'lucide-react';
+import './App.css';
 import { useAuth } from './context/AuthContext';
 import BloodBankPortal from './components/BloodBankPortal';
 import InventoryPage from './pages/InventoryPage';
@@ -38,31 +38,25 @@ export default function App() {
   ];
 
   const linkClass = ({ isActive }) =>
-    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-      isActive
-        ? 'bg-red-600/15 text-red-400 border border-red-500/30 shadow-sm'
-        : 'text-gray-400 hover:text-gray-100 hover:bg-white/[0.04]'
-    }`;
+    `nav-item ${isActive ? 'nav-item-active' : ''}`;
 
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-[#0b0f17] text-gray-100 flex">
+      <div className="app-shell">
         {/* Desktop Sidebar */}
-        <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-[#11151f] border-r border-gray-800/80 z-40">
-          <div className="p-5 border-b border-gray-800/80 flex items-center gap-3">
-            <div className="bg-red-600/20 border border-red-500/30 p-2 rounded-xl">
-              <Droplet className="w-5 h-5 text-red-500 fill-red-500/30" />
+        <aside className="desktop-sidebar">
+          <div className="brand">
+            <div className="brand-mark">
+              <Droplet className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="font-bold text-base tracking-tight text-white">HemoVault</h1>
-              <p className="text-[11px] text-gray-400">Blood Bank OS</p>
+              <h1>HemoVault</h1>
+              <p>Community blood network</p>
             </div>
           </div>
 
-          <nav className="flex-1 p-4 space-y-1.5">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-2">
-              Operations
-            </p>
+          <nav className="sidebar-nav">
+            <p className="nav-label">Workspace</p>
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -74,27 +68,27 @@ export default function App() {
             })}
           </nav>
 
-          <div className="p-4 border-t border-gray-800/80 space-y-2.5">
+          <div className="sidebar-footer">
             {user ? (
-              <div className="bg-[#0b0f17] border border-gray-800 rounded-xl p-3 space-y-2">
-                <div className="text-xs">
-                  <p className="font-semibold text-white truncate">{user.name}</p>
-                  <p className="text-[11px] text-red-400">{user.role}</p>
+              <div className="staff-card">
+                <div className="staff-details">
+                  <div className="staff-avatar">{user.name?.charAt(0) || 'U'}</div>
+                  <div>
+                    <p>{user.name}</p>
+                    <span>{user.role}</span>
+                  </div>
                 </div>
-                <button
-                  onClick={logout}
-                  className="w-full flex items-center justify-center gap-1.5 text-xs bg-white/5 hover:bg-red-600/20 text-gray-300 hover:text-red-300 py-1.5 rounded-lg transition cursor-pointer"
-                >
+                <button onClick={logout} className="sign-out">
                   <LogOut className="w-3.5 h-3.5" />
                   Sign Out
                 </button>
               </div>
             ) : (
-              <div className="bg-[#0b0f17] border border-gray-800 rounded-xl p-3 flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <div className="text-xs">
-                  <p className="font-medium text-gray-200">Depository Online</p>
-                  <p className="text-[11px] text-gray-500">Auto-expiry monitor active</p>
+              <div className="system-status">
+                <ShieldCheck className="w-4 h-4" />
+                <div>
+                  <p>System healthy</p>
+                  <span>Inventory monitor online</span>
                 </div>
               </div>
             )}
@@ -108,10 +102,10 @@ export default function App() {
               className="fixed inset-0 bg-black/60"
               onClick={() => setMobileOpen(false)}
             />
-            <aside className="relative w-64 bg-[#11151f] border-r border-gray-800 p-4 flex flex-col z-10">
-              <div className="flex items-center justify-between pb-4 border-b border-gray-800">
-                <span className="font-bold text-white flex items-center gap-2">
-                  <Droplet className="w-4 h-4 text-red-500" /> HemoVault
+            <aside className="mobile-sidebar">
+              <div className="mobile-brand">
+                <span>
+                  <Droplet className="w-4 h-4" /> HemoVault
                 </span>
                 <button
                   onClick={() => setMobileOpen(false)}
@@ -142,28 +136,25 @@ export default function App() {
         )}
 
         {/* Main Content */}
-        <div className="flex-1 md:pl-64 flex flex-col min-w-0">
-          <header className="sticky top-0 z-30 bg-[#11151f]/85 backdrop-blur-md border-b border-gray-800/80 px-5 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-3">
+        <div className="main-column">
+          <header className="topbar">
+            <div className="topbar-title">
               <button
                 onClick={() => setMobileOpen(true)}
-                className="md:hidden p-1.5 rounded-lg bg-white/5 text-gray-300"
+                className="mobile-menu"
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <div className="flex items-center gap-2 text-xs text-gray-400">
-                <Activity className="w-3.5 h-3.5 text-red-400" />
-                <span>Central Depository & Emergency Donor Network</span>
-              </div>
+              <span>Central blood services</span>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Live Sync
+            <span className="live-status">
+              <span />
+              Live
             </span>
           </header>
 
-          <main className="flex-1 p-5 max-w-7xl w-full mx-auto">
+          <main className="main-content">
             <Routes>
               <Route path="/" element={<BloodBankPortal />} />
               <Route path="/donors" element={<DonorsPage />} />
