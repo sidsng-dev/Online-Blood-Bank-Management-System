@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: jeevansetu-api
+    runtime: node
+    rootDir: online-blood-bank/backend
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: jeevansetu-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: STAFF_REGISTRATION_CODE
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+
+databases:
+  - name: jeevansetu-db
+    databaseName: jeevansetu
+    user: jeevansetu

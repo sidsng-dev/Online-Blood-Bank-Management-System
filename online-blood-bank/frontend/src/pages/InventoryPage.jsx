@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Check, Download, History, PackageCheck, Search, X } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 import { BLOOD_GROUPS, formatBloodGroup, formatDate, getDaysUntil } from '../utils/formatters';
 
 const LOW_STOCK_THRESHOLD = 3;
@@ -10,12 +11,16 @@ const INITIAL_FORM = {
   units: 1,
   storageArea: 'Main Bank - Fridge A1',
   storageDate: new Date().toISOString().split('T')[0],
+  donationDate: new Date().toISOString().split('T')[0],
+  donorId: '',
   donorName: '',
   donorContact: '',
 };
 
 export default function InventoryPage() {
+  const { user } = useAuth();
   const [deposits, setDeposits] = useState([]);
+  const [donors, setDonors] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -25,14 +30,16 @@ export default function InventoryPage() {
 
   const loadAll = async () => {
     try {
-      const [depositRes, bookingRes, logRes] = await Promise.all([
+      const [depositRes, bookingRes, logRes, donorRes] = await Promise.all([
         axiosClient.get('/deposits'),
         axiosClient.get('/bookings'),
         axiosClient.get('/audit-logs'),
+        axiosClient.get('/donors'),
       ]);
       setDeposits(depositRes.data);
       setBookings(bookingRes.data);
       setAuditLogs(logRes.data);
+      setDonors(donorRes.data);
       setError('');
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to load depository data.');
@@ -109,7 +116,10 @@ export default function InventoryPage() {
   return (
     <div>
       <div className="page-heading">
-        <div><h1>Central depository</h1><p>Deposits, booking approvals and inventory audit trail.</p></div>
+        <div>
+          <h1>{user?.role === 'ADMIN' ? 'Administrator workspace' : 'Central depository'}</h1>
+          <p>{user?.role === 'ADMIN' ? 'System-wide inventory, request approvals and audit oversight.' : 'Record donations, review patient requests and monitor available stock.'}</p>
+        </div>
         <button type="button" onClick={exportCsv} className="secondary-button"><Download className="w-4 h-4" />Export CSV</button>
       </div>
 
@@ -130,14 +140,32 @@ export default function InventoryPage() {
       <form onSubmit={addDeposit} className="panel mb-5 p-5">
         <h2 className="section-title mb-1">Log new deposit</h2>
         <p className="mb-4 text-xs text-[#85877f]">Donor profiles are not stock. Record each screened blood bag here to add units to availability.</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <input className="field" required placeholder="Bag ID" value={form.bagNumber} onChange={(e) => setForm({ ...form, bagNumber: e.target.value })} />
-          <select className="field" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}>{BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}</select>
+          <select className="field" value={form.donorId} onChange={(e) => {
+            const donor = donors.find((item) => String(item.id) === e.target.value);
+            setForm({
+              ...form,
+              donorId: e.target.value,
+              donorName: donor?.name || '',
+              donorContact: donor?.phone || '',
+              bloodGroup: donor?.bloodGroup || form.bloodGroup,
+            });
+          }}>
+            <option value="">Walk-in / no donor profile</option>
+            {donors.map((donor) => <option key={donor.id} value={donor.id}>{donor.name} · {formatBloodGroup(donor.bloodGroup)}</option>)}
+          </select>
+          <select className="field" disabled={Boolean(form.donorId)} value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}>{BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}</select>
           <input className="field" required type="number" min="1" value={form.units} onChange={(e) => setForm({ ...form, units: e.target.value })} />
           <input className="field" required placeholder="Storage area" value={form.storageArea} onChange={(e) => setForm({ ...form, storageArea: e.target.value })} />
           <input className="field" required type="date" value={form.storageDate} onChange={(e) => setForm({ ...form, storageDate: e.target.value })} />
-          <input className="field" placeholder="Donor name (optional)" value={form.donorName} onChange={(e) => setForm({ ...form, donorName: e.target.value })} />
-          <input className="field" type="tel" placeholder="Donor contact (optional)" value={form.donorContact} onChange={(e) => setForm({ ...form, donorContact: e.target.value })} />
+          <input className="field" required type="date" aria-label="Donation date" value={form.donationDate} onChange={(e) => setForm({ ...form, donationDate: e.target.value })} />
+          {!form.donorId && (
+            <>
+              <input className="field" placeholder="Walk-in donor name (optional)" value={form.donorName} onChange={(e) => setForm({ ...form, donorName: e.target.value })} />
+              <input className="field" type="tel" placeholder="Walk-in donor contact (optional)" value={form.donorContact} onChange={(e) => setForm({ ...form, donorContact: e.target.value })} />
+            </>
+          )}
           <button type="submit" className="primary-button">Add deposit</button>
         </div>
       </form>
