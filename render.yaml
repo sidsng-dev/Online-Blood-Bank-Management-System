@@ -5,7 +5,7 @@ services:
     plan: free
     rootDir: online-blood-bank/backend
     buildCommand: npm ci && npx prisma generate
-    startCommand: npm start
+    startCommand: npx prisma db push && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
