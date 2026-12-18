@@ -11,8 +11,16 @@ JeevanSetu is a web application for coordinating blood-bank inventory, donor rec
 
 > This repository is a software project, not a medical service. Confirm stock, eligibility, and urgent requirements directly with the responsible blood bank.
 
+## Live demo
+
+- **Application:** [online-blood-bank-management-system.vercel.app](https://online-blood-bank-management-system.vercel.app/)
+- **API health:** [jeevansetu-api-z2sa.onrender.com/api/health](https://jeevansetu-api-z2sa.onrender.com/api/health)
+
+The demo uses free hosting: the API may sleep while idle, and Render's free Postgres database expires after 30 days. Do not use this deployment for real donor or patient information.
+
 ## Contents
 
+- [Live demo](#live-demo)
 - [Features](#features)
 - [Roles and access](#roles-and-access)
 - [Technology](#technology)
