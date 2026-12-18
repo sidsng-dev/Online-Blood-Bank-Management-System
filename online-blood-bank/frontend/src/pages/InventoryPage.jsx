@@ -33,6 +33,7 @@ export default function InventoryPage() {
       setDeposits(depositRes.data);
       setBookings(bookingRes.data);
       setAuditLogs(logRes.data);
+      setError('');
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to load depository data.');
     }
@@ -101,7 +102,7 @@ export default function InventoryPage() {
   const filteredDeposits = deposits.filter((deposit) => {
     const matchesStatus = statusFilter === 'ALL' || deposit.status === statusFilter;
     const query = searchTerm.toLowerCase();
-    const matchesQuery = !query || deposit.bagNumber.toLowerCase().includes(query) || deposit.storageArea.toLowerCase().includes(query) || formatBloodGroup(deposit.bloodGroup).toLowerCase().includes(query);
+    const matchesQuery = !query || deposit.bagNumber.toLowerCase().includes(query) || deposit.storageArea.toLowerCase().includes(query) || (deposit.donorName || '').toLowerCase().includes(query) || formatBloodGroup(deposit.bloodGroup).toLowerCase().includes(query);
     return matchesStatus && matchesQuery;
   });
 
@@ -127,13 +128,16 @@ export default function InventoryPage() {
       </section>
 
       <form onSubmit={addDeposit} className="panel mb-5 p-5">
-        <h2 className="section-title mb-4">Log new deposit</h2>
+        <h2 className="section-title mb-1">Log new deposit</h2>
+        <p className="mb-4 text-xs text-[#85877f]">Donor profiles are not stock. Record each screened blood bag here to add units to availability.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <input className="field" required placeholder="Bag ID" value={form.bagNumber} onChange={(e) => setForm({ ...form, bagNumber: e.target.value })} />
           <select className="field" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}>{BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}</select>
           <input className="field" required type="number" min="1" value={form.units} onChange={(e) => setForm({ ...form, units: e.target.value })} />
           <input className="field" required placeholder="Storage area" value={form.storageArea} onChange={(e) => setForm({ ...form, storageArea: e.target.value })} />
           <input className="field" required type="date" value={form.storageDate} onChange={(e) => setForm({ ...form, storageDate: e.target.value })} />
+          <input className="field" placeholder="Donor name (optional)" value={form.donorName} onChange={(e) => setForm({ ...form, donorName: e.target.value })} />
+          <input className="field" type="tel" placeholder="Donor contact (optional)" value={form.donorContact} onChange={(e) => setForm({ ...form, donorContact: e.target.value })} />
           <button type="submit" className="primary-button">Add deposit</button>
         </div>
       </form>
@@ -148,9 +152,9 @@ export default function InventoryPage() {
         </div>
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Bag ID</th><th>Group</th><th>Units</th><th>Storage</th><th>Stored on</th><th>Expiry</th><th>Status</th></tr></thead>
+            <thead><tr><th>Bag ID</th><th>Group</th><th>Units</th><th>Storage</th><th>Stored on</th><th>Expiry</th><th>Donor</th><th>Status</th></tr></thead>
             <tbody>{filteredDeposits.map((deposit) => { const daysLeft = getDaysUntil(deposit.expiryDate); return (
-              <tr key={deposit.id}><td className="font-mono text-[11px]">{deposit.bagNumber}</td><td className="font-bold text-[#963030]">{formatBloodGroup(deposit.bloodGroup)}</td><td>{deposit.units}</td><td>{deposit.storageArea}</td><td>{formatDate(deposit.storageDate)}</td><td>{formatDate(deposit.expiryDate)} {daysLeft !== null && daysLeft <= 5 && deposit.status === 'AVAILABLE' && <span className="ml-2 text-[10px] font-bold text-[#96783f]">{daysLeft > 0 ? `${daysLeft}d` : 'Due'}</span>}</td><td>{statusBadge(deposit.status)}</td></tr>
+              <tr key={deposit.id}><td className="font-mono text-[11px]">{deposit.bagNumber}</td><td className="font-bold text-[#963030]">{formatBloodGroup(deposit.bloodGroup)}</td><td>{deposit.units}</td><td>{deposit.storageArea}</td><td>{formatDate(deposit.storageDate)}</td><td>{formatDate(deposit.expiryDate)} {daysLeft !== null && daysLeft <= 5 && deposit.status === 'AVAILABLE' && <span className="ml-2 text-[10px] font-bold text-[#96783f]">{daysLeft > 0 ? `${daysLeft}d` : 'Due'}</span>}</td><td>{deposit.donorName || '—'}</td><td>{statusBadge(deposit.status)}</td></tr>
             ); })}</tbody>
           </table>
         </div>

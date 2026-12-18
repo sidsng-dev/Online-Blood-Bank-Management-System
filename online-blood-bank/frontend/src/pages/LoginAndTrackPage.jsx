@@ -9,7 +9,14 @@ export default function LoginAndTrackPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const [isRegister, setIsRegister] = useState(false);
-  const [authForm, setAuthForm] = useState({ name: '', email: '', phone: '', password: '', role: 'STAFF' });
+  const [authForm, setAuthForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    role: 'STAFF',
+    staffRegistrationCode: '',
+  });
   const [authError, setAuthError] = useState('');
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
@@ -51,11 +58,12 @@ export default function LoginAndTrackPage() {
               <>
                 <input className="field" required placeholder="Full name" value={authForm.name} onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })} />
                 <input className="field" required type="tel" placeholder="Phone number" value={authForm.phone} onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })} />
-                <select className="field" value={authForm.role} onChange={(e) => setAuthForm({ ...authForm, role: e.target.value })}><option value="STAFF">Blood bank staff</option><option value="ADMIN">Administrator</option></select>
+                <input className="field" required type="password" autoComplete="off" placeholder="Staff registration code" value={authForm.staffRegistrationCode} onChange={(e) => setAuthForm({ ...authForm, staffRegistrationCode: e.target.value })} />
+                <p className="text-xs text-[#85877f]">Enter the `STAFF_REGISTRATION_CODE` from the backend `.env` file. Restart the backend after changing it.</p>
               </>
             )}
             <input className="field" required type="email" placeholder="Email address" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} />
-            <input className="field" required type="password" placeholder="Password" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} />
+            <input className="field" required minLength="8" type="password" placeholder="Password (at least 8 characters)" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} />
             <button type="submit" className="primary-button w-full">{isRegister ? 'Create account' : 'Sign in'}</button>
           </form>
           <button type="button" onClick={() => setIsRegister(!isRegister)} className="mt-4 text-xs font-bold text-[#77796f] hover:text-[#963030]">{isRegister ? 'Already registered? Sign in' : 'Need staff access? Create account'}</button>

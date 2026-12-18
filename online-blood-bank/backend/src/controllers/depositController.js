@@ -1,9 +1,18 @@
 const prisma = require('../config/db');
-const { calculateExpiryDate, COMPATIBLE_DONORS } = require('../../utils/bloodHelpers');
+const { calculateExpiryDate, COMPATIBLE_DONORS, parseCalendarDate } = require('../../utils/bloodHelpers');
 
 async function getDeposits(req, res, next) {
   try {
     const { bloodGroup, storageArea, status } = req.query;
+    if (bloodGroup && !Object.prototype.hasOwnProperty.call(COMPATIBLE_DONORS, bloodGroup)) {
+      return res.status(400).json({ error: 'A valid blood group is required' });
+    }
+    if (status && !['AVAILABLE', 'RESERVED', 'EXPIRED', 'USED'].includes(status)) {
+      return res.status(400).json({ error: 'A valid deposit status is required' });
+    }
+    if (storageArea && typeof storageArea !== 'string') {
+      return res.status(400).json({ error: 'A valid storage area is required' });
+    }
     const where = {};
     if (bloodGroup) where.bloodGroup = bloodGroup;
     if (storageArea) where.storageArea = storageArea;
@@ -38,31 +47,84 @@ async function getAvailabilitySummary(req, res, next) {
 
 async function createDeposit(req, res, next) {
   try {
-    const { bagNumber, bloodGroup, units, storageArea, storageDate, donorName, donorContact } = req.body;
+    const {
+      bagNumber,
+      bloodGroup,
+      units,
+      storageArea,
+      storageDate,
+      donationDate,
+      donorId,
+      donorName,
+      donorContact,
+    } = req.body || {};
     const unitCount = Number(units);
-    if (!bagNumber || !bloodGroup || !storageArea || !Number.isInteger(unitCount) || unitCount < 1) {
+    const donorIdNumber = donorId == null || donorId === '' ? null : Number(donorId);
+    if (
+      typeof bagNumber !== 'string' ||
+      !bagNumber.trim() ||
+      !Object.prototype.hasOwnProperty.call(COMPATIBLE_DONORS, bloodGroup) ||
+      typeof storageArea !== 'string' ||
+      !storageArea.trim() ||
+      !Number.isSafeInteger(unitCount) ||
+      unitCount < 1 ||
+      (donorIdNumber !== null && (!Number.isSafeInteger(donorIdNumber) || donorIdNumber < 1))
+    ) {
       return res.status(400).json({ error: 'Valid bagNumber, bloodGroup, units, and storageArea are required' });
     }
+    if (
+      (donorName != null && typeof donorName !== 'string') ||
+      (donorContact != null && typeof donorContact !== 'string')
+    ) {
+      return res.status(400).json({ error: 'Donor name and contact must be text values' });
+    }
 
-    const storedOn = storageDate ? new Date(storageDate) : new Date();
-    if (Number.isNaN(storedOn.getTime())) {
+    const storedOn = storageDate ? parseCalendarDate(storageDate) : new Date();
+    const donatedOn = donationDate ? parseCalendarDate(donationDate) : storedOn;
+    if (!storedOn || !donatedOn) {
       return res.status(400).json({ error: 'A valid storage date is required' });
     }
+    const today = parseCalendarDate(new Date().toISOString().slice(0, 10));
+    if (storedOn > today || donatedOn > today || donatedOn > storedOn) {
+      return res.status(400).json({ error: 'Donation and storage dates must be valid and cannot be in the future' });
+    }
     const expiryDate = calculateExpiryDate(storedOn);
+    const linkedDonor = donorIdNumber
+      ? await prisma.user.findFirst({
+          where: { id: donorIdNumber, role: 'DONOR' },
+          select: { id: true, name: true, phone: true },
+        })
+      : null;
+    if (donorIdNumber && !linkedDonor) {
+      return res.status(404).json({ error: 'Registered donor not found' });
+    }
 
     const deposit = await prisma.$transaction(async (tx) => {
       const created = await tx.bloodDeposit.create({
         data: {
-          bagNumber,
+          bagNumber: bagNumber.trim(),
           bloodGroup,
           units: unitCount,
-          storageArea,
+          storageArea: storageArea.trim(),
           storageDate: storedOn,
+          donationDate: donatedOn,
           expiryDate,
-          donorName: donorName || null,
-          donorContact: donorContact || null,
+          donatedUnits: unitCount,
+          donorId: linkedDonor?.id ?? null,
+          donorName: linkedDonor?.name ?? donorName?.trim() ?? null,
+          donorContact: linkedDonor?.phone ?? donorContact?.trim() ?? null,
         },
       });
+
+      if (linkedDonor) {
+        await tx.user.updateMany({
+          where: {
+            id: linkedDonor.id,
+            OR: [{ lastDonationDate: null }, { lastDonationDate: { lt: donatedOn } }],
+          },
+          data: { lastDonationDate: donatedOn },
+        });
+      }
 
       await tx.auditLog.create({
         data: {
@@ -83,16 +145,53 @@ async function createDeposit(req, res, next) {
   }
 }
 
+async function getDonorDonationHistory(req, res, next) {
+  try {
+    const deposits = await prisma.bloodDeposit.findMany({
+      where: { donorId: req.user.id },
+      select: {
+        id: true,
+        bagNumber: true,
+        bloodGroup: true,
+        donatedUnits: true,
+        units: true,
+        donationDate: true,
+        storageDate: true,
+        expiryDate: true,
+        status: true,
+      },
+      orderBy: [{ donationDate: 'desc' }, { storageDate: 'desc' }],
+    });
+
+    res.json(deposits.map((deposit) => ({
+      ...deposit,
+      donatedUnits: deposit.donatedUnits ?? deposit.units,
+      donationDate: deposit.donationDate ?? deposit.storageDate,
+    })));
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function exportDepositsCsv(req, res, next) {
   try {
     const deposits = await prisma.bloodDeposit.findMany({ orderBy: { storageDate: 'asc' } });
     const header = 'BagNumber,BloodGroup,Units,StorageArea,StorageDate,ExpiryDate,Status,DonorName\n';
-    const rows = deposits
-      .map(
-        (d) =>
-          `"${d.bagNumber}","${d.bloodGroup}",${d.units},"${d.storageArea}","${d.storageDate.toISOString().split('T')[0]}","${d.expiryDate.toISOString().split('T')[0]}","${d.status}","${d.donorName || ''}"`
-      )
-      .join('\n');
+    const csvCell = (value) => {
+      const text = String(value ?? '');
+      const safeText = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
+    };
+    const rows = deposits.map((deposit) => [
+      deposit.bagNumber,
+      deposit.bloodGroup,
+      deposit.units,
+      deposit.storageArea,
+      deposit.storageDate.toISOString().slice(0, 10),
+      deposit.expiryDate.toISOString().slice(0, 10),
+      deposit.status,
+      deposit.donorName,
+    ].map(csvCell).join(',')).join('\n');
 
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', 'attachment; filename="blood-depository-report.csv"');
@@ -118,6 +217,7 @@ async function getAuditLogs(req, res, next) {
 module.exports = {
   getDeposits,
   getAvailabilitySummary,
+  getDonorDonationHistory,
   createDeposit,
   exportDepositsCsv,
   getAuditLogs,

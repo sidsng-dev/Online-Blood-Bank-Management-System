@@ -1,10 +1,9 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../src/config/db');
 
 async function main() {
   const daysFromNow = (days) => {
     const d = new Date();
-    d.setDate(d.getDate() + days);
+    d.setUTCDate(d.getUTCDate() + days);
     return d;
   };
 
@@ -47,9 +46,17 @@ async function main() {
     skipDuplicates: true,
   });
 
-  await prisma.emergencyRequest.createMany({
-    data: [
-      {
+  const existingEmergency = await prisma.emergencyRequest.findFirst({
+    where: {
+      patientName: 'Suman Chatterjee',
+      contactPhone: '9830044455',
+      bloodGroup: 'B_NEG',
+      isFulfilled: false,
+    },
+  });
+  if (!existingEmergency) {
+    await prisma.emergencyRequest.create({
+      data: {
         patientName: 'Suman Chatterjee',
         contactPhone: '9830044455',
         bloodGroup: 'B_NEG',
@@ -57,9 +64,8 @@ async function main() {
         location: 'Apollo Multispecialty, Kolkata',
         urgency: 'CRITICAL',
       },
-    ],
-    skipDuplicates: true,
-  });
+    });
+  }
 
   console.log('Seed completed.');
 }

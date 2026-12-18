@@ -31,7 +31,7 @@ export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
-    { to: '/', label: 'Live Portal & Bookings', icon: LayoutDashboard, end: true },
+    { to: '/', label: 'Blood Bank Portal', icon: LayoutDashboard, end: true },
     { to: '/donors', label: 'Donors & Eligibility', icon: Users, end: false },
     { to: '/inventory', label: 'Central Depository', icon: Database, end: false },
     { to: '/login', label: user ? 'Booking Tracker' : 'Staff Login & Track', icon: LogIn, end: false },
@@ -87,8 +87,8 @@ export default function App() {
               <div className="system-status">
                 <ShieldCheck className="w-4 h-4" />
                 <div>
-                  <p>System healthy</p>
-                  <span>Inventory monitor online</span>
+                  <p>Public access</p>
+                  <span>Bookings & donor directory</span>
                 </div>
               </div>
             )}
@@ -97,7 +97,7 @@ export default function App() {
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="fixed inset-0 z-50 md:hidden flex">
+          <div className="fixed inset-0 z-50 flex">
             <div
               className="fixed inset-0 bg-black/60"
               onClick={() => setMobileOpen(false)}
@@ -150,7 +150,7 @@ export default function App() {
 
             <span className="live-status">
               <span />
-              Live
+              Portal
             </span>
           </header>
 

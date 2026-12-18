@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -13,6 +13,7 @@ import {
   Siren,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 import { BLOOD_GROUPS, formatBloodGroup } from '../utils/formatters';
 
 const INITIAL_BOOKING = {
@@ -34,12 +35,15 @@ const INITIAL_EMERGENCY = {
 };
 
 export default function BloodBankPortal() {
+  const { user } = useAuth();
   const [summary, setSummary] = useState([]);
   const [compatibilityMap, setCompatibilityMap] = useState({});
   const [emergencies, setEmergencies] = useState([]);
   const [selectedGroup, setSelectedGroup] = useState('');
   const [loading, setLoading] = useState(true);
+  const [dataError, setDataError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const statusTimeout = useRef(null);
   const [lastBookingCode, setLastBookingCode] = useState('');
   const [showEmergencyForm, setShowEmergencyForm] = useState(false);
   const [activePledgeId, setActivePledgeId] = useState(null);
@@ -57,6 +61,9 @@ export default function BloodBankPortal() {
       setSummary(summaryRes.data.summary || []);
       setCompatibilityMap(summaryRes.data.compatibilityMap || {});
       setEmergencies(emergencyRes.data || []);
+      setDataError('');
+    } catch (err) {
+      setDataError(err.response?.data?.error || 'Live inventory could not be loaded. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -69,12 +76,14 @@ export default function BloodBankPortal() {
   const notify = (message, code = '') => {
     setStatusMsg(message);
     setLastBookingCode(code);
-    window.clearTimeout(notify.timeout);
-    notify.timeout = window.setTimeout(() => {
+    window.clearTimeout(statusTimeout.current);
+    statusTimeout.current = window.setTimeout(() => {
       setStatusMsg('');
       setLastBookingCode('');
     }, 6000);
   };
+
+  useEffect(() => () => window.clearTimeout(statusTimeout.current), []);
 
   const submitBooking = async (event) => {
     event.preventDefault();
@@ -139,13 +148,20 @@ export default function BloodBankPortal() {
       <div className="page-heading">
         <div>
           <h1>Blood network</h1>
-          <p>Live inventory, emergency requests and patient reservations.</p>
+          <p>Current inventory, emergency requests and patient reservations.</p>
         </div>
         <button type="button" onClick={() => setShowEmergencyForm(!showEmergencyForm)} className={showEmergencyForm ? 'secondary-button' : 'danger-button'}>
           {showEmergencyForm ? <Check className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
           {showEmergencyForm ? 'Close request' : 'Post urgent request'}
         </button>
       </div>
+
+      {dataError && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#eccdcd] bg-[#fff7f7] px-4 py-3 text-sm text-[#963030]">
+          <span>{dataError}</span>
+          <button type="button" onClick={fetchData} className="secondary-button !min-h-8">Retry</button>
+        </div>
+      )}
 
       {statusMsg && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#d6dfd8] bg-[#f4faf6] px-4 py-3 text-sm text-[#3f6853]">
@@ -173,13 +189,14 @@ export default function BloodBankPortal() {
       {showEmergencyForm && (
         <form onSubmit={submitEmergency} className="panel mb-5 p-5">
           <div className="mb-4 flex items-center gap-2 text-sm font-bold text-[#963030]"><AlertTriangle className="w-4 h-4" />Broadcast emergency requirement</div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
             <input className="field" required placeholder="Patient name" value={emergencyForm.patientName} onChange={(e) => setEmergencyForm({ ...emergencyForm, patientName: e.target.value })} />
             <input className="field" required type="tel" placeholder="Contact phone" value={emergencyForm.contactPhone} onChange={(e) => setEmergencyForm({ ...emergencyForm, contactPhone: e.target.value })} />
             <select className="field" value={emergencyForm.bloodGroup} onChange={(e) => setEmergencyForm({ ...emergencyForm, bloodGroup: e.target.value })}>
               {BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}
             </select>
             <input className="field" required type="text" placeholder="Hospital or location" value={emergencyForm.location} onChange={(e) => setEmergencyForm({ ...emergencyForm, location: e.target.value })} />
+            <input className="field" required type="number" min="1" placeholder="Units needed" value={emergencyForm.unitsNeeded} onChange={(e) => setEmergencyForm({ ...emergencyForm, unitsNeeded: e.target.value })} />
             <button type="submit" className="primary-button">Publish alert</button>
           </div>
         </form>
@@ -205,6 +222,14 @@ export default function BloodBankPortal() {
             <div className="mb-3 flex items-center justify-between"><h2 className="section-title">Central availability</h2><span className="text-[11px] text-[#96978f]">Select a group to reserve</span></div>
             {loading ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[...Array(8)].map((_, index) => <div key={index} className="h-28 animate-pulse rounded-xl border border-[#dedfd8] bg-white" />)}</div>
+            ) : dataError ? (
+              <div className="panel px-5 py-10 text-center text-sm text-[#85877f]">Stock information is unavailable until the service reconnects.</div>
+            ) : totalUnits === 0 ? (
+              <div className="panel px-5 py-10 text-center">
+                <Droplet className="mx-auto mb-3 h-6 w-6 text-[#b93535]" />
+                <p className="text-sm font-bold text-[#454741]">No blood units are currently available</p>
+                <p className="mt-1 text-xs text-[#85877f]">Available, unexpired stock will appear here once it is recorded.</p>
+              </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {visibleGroups.map((item) => {
@@ -241,7 +266,9 @@ export default function BloodBankPortal() {
                         <div className="flex flex-wrap gap-2">
                           <button type="button" onClick={() => { setActivePledgeId(isPledging ? null : emergency.id); setPledgeForm({ ...pledgeForm, bloodGroup: emergency.bloodGroup }); }} className="secondary-button !min-h-9"><HeartHandshake className="w-4 h-4 text-[#b93535]" />Pledge</button>
                           <a href={`tel:${emergency.contactPhone}`} className="primary-button !min-h-9"><PhoneCall className="w-4 h-4" />Call</a>
-                          <button type="button" onClick={() => closeEmergency(emergency.id)} className="secondary-button !min-h-9"><Check className="w-4 h-4 text-[#2f7356]" />Fulfilled</button>
+                          {(user?.role === 'ADMIN' || user?.role === 'STAFF') && (
+                            <button type="button" onClick={() => closeEmergency(emergency.id)} className="secondary-button !min-h-9"><Check className="w-4 h-4 text-[#2f7356]" />Fulfilled</button>
+                          )}
                         </div>
                       </div>
                       {isPledging && (
