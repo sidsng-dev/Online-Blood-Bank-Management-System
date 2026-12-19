@@ -1,11 +1,11 @@
 # JeevanSetu | Blood Bank Management System
 
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=nodedotjs&logoColor=white)
-![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
+![React]
+![Vite]
+![Node.js]
+![Express]
+![PostgreSQL]
+![Prisma]
 
 JeevanSetu is a full-stack blood-bank coordination app for managing donor records, blood inventory, patient bookings, and urgent requests. It separates donor profiles from stock, protects personal information with role-based access, and tracks inventory by recorded blood-bag entries.
 
