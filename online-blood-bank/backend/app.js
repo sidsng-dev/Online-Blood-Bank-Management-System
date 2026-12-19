@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const bloodBankRoutes = require('./src/routes/bloodBankRoutes');
 const errorHandler = require('./src/middleware/errorHandler');
+const prisma = require('./src/config/db');
 
 const app = express();
 const allowedOrigins = (process.env.CORS_ORIGIN || '')
@@ -20,8 +21,14 @@ app.use(cors({
 }));
 app.use(express.json());
 
-app.get('/api/health', (req, res) => {
-  res.json({ ok: true });
+app.get('/api/health', async (req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ ok: true, database: 'connected' });
+  } catch (err) {
+    console.error('Health check failed:', err);
+    res.status(503).json({ ok: false, database: 'unavailable' });
+  }
 });
 
 app.use('/api', bloodBankRoutes);

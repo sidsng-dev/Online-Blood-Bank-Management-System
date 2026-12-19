@@ -52,11 +52,8 @@ export default function App() {
 
   const navItems = [
     { to: '/', label: 'Community dashboard', icon: LayoutDashboard, end: true },
-    ...(isOperator || !user ? [{ to: '/donors', label: isOperator ? 'Donor records' : 'Donor directory', icon: Users, end: false }] : []),
-    ...(user?.role === 'DONOR' ? [
-      { to: '/donor', label: 'My donor account', icon: UserRound, end: false },
-      { to: '/donors', label: 'Donor directory', icon: Users, end: false },
-    ] : []),
+    ...(isOperator ? [{ to: '/donors', label: 'Donor records', icon: Users, end: false }] : []),
+    ...(user?.role === 'DONOR' ? [{ to: '/donor', label: 'My donor account', icon: UserRound, end: false }] : []),
     ...(user?.role === 'STAFF' ? [{ to: '/inventory', label: 'Staff workspace', icon: Database, end: false }] : []),
     ...(user?.role === 'ADMIN' ? [{ to: '/admin', label: 'Administrator workspace', icon: SlidersHorizontal, end: false }] : []),
     { to: '/login', label: user ? 'Booking tracker' : 'Sign in', icon: LogIn, end: false },
@@ -113,7 +110,7 @@ export default function App() {
                 <ShieldCheck className="w-4 h-4" />
                 <div>
                   <p>Public access</p>
-                  <span>Bookings & donor directory</span>
+                  <span>Bookings & community requests</span>
                 </div>
               </div>
             )}

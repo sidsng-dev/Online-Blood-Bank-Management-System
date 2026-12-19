@@ -8,10 +8,10 @@ import {
   Droplet,
   HeartHandshake,
   MapPin,
-  PhoneCall,
   PlusCircle,
   Siren,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { BLOOD_GROUPS, formatBloodGroup } from '../utils/formatters';
@@ -47,7 +47,7 @@ export default function BloodBankPortal() {
   const [lastBookingCode, setLastBookingCode] = useState('');
   const [showEmergencyForm, setShowEmergencyForm] = useState(false);
   const [activePledgeId, setActivePledgeId] = useState(null);
-  const [pledgeForm, setPledgeForm] = useState({ donorName: '', donorPhone: '', bloodGroup: 'O_POS', notes: '' });
+  const [pledgeForm, setPledgeForm] = useState({ notes: '' });
   const [booking, setBooking] = useState(INITIAL_BOOKING);
   const [emergencyForm, setEmergencyForm] = useState(INITIAL_EMERGENCY);
 
@@ -115,7 +115,7 @@ export default function BloodBankPortal() {
       await axiosClient.post(`/emergencies/${emergencyId}/respond`, pledgeForm);
       notify('Thank you. Your donor pledge was recorded.');
       setActivePledgeId(null);
-      setPledgeForm({ donorName: '', donorPhone: '', bloodGroup: 'O_POS', notes: '' });
+      setPledgeForm({ notes: '' });
       fetchData();
     } catch (err) {
       notify(err.response?.data?.error || 'Failed to record donor pledge');
@@ -135,8 +135,7 @@ export default function BloodBankPortal() {
   const groupTotals = BLOOD_GROUPS.map((bloodGroup) => {
     const matches = summary.filter((item) => item.bloodGroup === bloodGroup);
     const totalUnits = matches.reduce((sum, item) => sum + (item._sum?.units || 0), 0);
-    const areas = matches.map((item) => `${item.storageArea} · ${item._sum?.units || 0}`);
-    return { bloodGroup, totalUnits, areas };
+    return { bloodGroup, totalUnits };
   });
   const visibleGroups = selectedGroup ? groupTotals.filter((item) => item.bloodGroup === selectedGroup) : groupTotals;
   const totalUnits = groupTotals.reduce((sum, group) => sum + group.totalUnits, 0);
@@ -239,7 +238,7 @@ export default function BloodBankPortal() {
                     <button type="button" key={item.bloodGroup} onClick={() => setBooking({ ...booking, bloodGroup: item.bloodGroup })} className={`panel min-h-32 p-4 text-left ${selected ? '!border-[#b93535] ring-2 ring-[#b93535]/10' : ''} ${inStock ? '' : 'opacity-55'}`}>
                       <div className="flex items-center justify-between"><span className="font-serif text-3xl font-bold text-[#b93535]">{formatBloodGroup(item.bloodGroup)}</span><span className={`h-2 w-2 rounded-full ${inStock ? 'bg-[#5a9675]' : 'bg-[#aaa]'}`} /></div>
                       <p className="mt-4 text-2xl font-bold text-[#30312f]">{item.totalUnits} <span className="text-xs font-normal text-[#8a8c83]">units</span></p>
-                      <p className="mt-2 truncate text-[10px] text-[#9a9b94]">{item.areas.join('  ·  ') || 'No active bags'}</p>
+                      <p className="mt-2 truncate text-[10px] text-[#9a9b94]">{inStock ? 'Available across the blood bank' : 'No active bags'}</p>
                     </button>
                   );
                 })}
@@ -260,12 +259,15 @@ export default function BloodBankPortal() {
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <div className="mb-2 flex flex-wrap gap-2 text-[10px] font-bold uppercase"><span className="rounded-md bg-[#f5e8e8] px-2 py-1 text-[#963030]">{formatBloodGroup(emergency.bloodGroup)} · {emergency.unitsNeeded} units</span><span className="rounded-md bg-[#f6f0dd] px-2 py-1 text-[#806a3f]">{emergency.urgency}</span></div>
-                          <h3 className="text-sm font-bold text-[#343633]">{emergency.patientName}</h3>
+                          <h3 className="text-sm font-bold text-[#343633]">Urgent blood requirement</h3>
                           <p className="mt-1 flex items-center gap-1.5 text-xs text-[#85877f]"><MapPin className="w-3.5 h-3.5" />{emergency.location}</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <button type="button" onClick={() => { setActivePledgeId(isPledging ? null : emergency.id); setPledgeForm({ ...pledgeForm, bloodGroup: emergency.bloodGroup }); }} className="secondary-button !min-h-9"><HeartHandshake className="w-4 h-4 text-[#b93535]" />Pledge</button>
-                          <a href={`tel:${emergency.contactPhone}`} className="primary-button !min-h-9"><PhoneCall className="w-4 h-4" />Call</a>
+                          {user?.role === 'DONOR' ? (
+                            <button type="button" onClick={() => { setActivePledgeId(isPledging ? null : emergency.id); }} className="secondary-button !min-h-9"><HeartHandshake className="w-4 h-4 text-[#b93535]" />Pledge</button>
+                          ) : (
+                            <Link to="/login" className="secondary-button !min-h-9"><HeartHandshake className="w-4 h-4 text-[#b93535]" />Sign in to pledge</Link>
+                          )}
                           {(user?.role === 'ADMIN' || user?.role === 'STAFF') && (
                             <button type="button" onClick={() => closeEmergency(emergency.id)} className="secondary-button !min-h-9"><Check className="w-4 h-4 text-[#2f7356]" />Fulfilled</button>
                           )}
@@ -273,9 +275,7 @@ export default function BloodBankPortal() {
                       </div>
                       {isPledging && (
                         <form onSubmit={(event) => submitPledge(event, emergency.id)} className="mt-4 grid grid-cols-1 sm:grid-cols-4 gap-2 border-t border-[#ecece6] pt-4">
-                          <input className="field" required placeholder="Your name" value={pledgeForm.donorName} onChange={(e) => setPledgeForm({ ...pledgeForm, donorName: e.target.value })} />
-                          <input className="field" required type="tel" placeholder="Your phone" value={pledgeForm.donorPhone} onChange={(e) => setPledgeForm({ ...pledgeForm, donorPhone: e.target.value })} />
-                          <select className="field" value={pledgeForm.bloodGroup} onChange={(e) => setPledgeForm({ ...pledgeForm, bloodGroup: e.target.value })}>{BLOOD_GROUPS.map((group) => <option key={group} value={group}>{formatBloodGroup(group)}</option>)}</select>
+                          <input className="field" placeholder="Message (optional)" value={pledgeForm.notes} onChange={(e) => setPledgeForm({ ...pledgeForm, notes: e.target.value })} />
                           <button type="submit" className="primary-button">Confirm pledge</button>
                         </form>
                       )}

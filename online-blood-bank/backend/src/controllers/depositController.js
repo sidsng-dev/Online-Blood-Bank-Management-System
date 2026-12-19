@@ -1,5 +1,10 @@
 const prisma = require('../config/db');
-const { calculateExpiryDate, COMPATIBLE_DONORS, parseCalendarDate } = require('../../utils/bloodHelpers');
+const {
+  calculateExpiryDate,
+  COMPATIBLE_DONORS,
+  isDonorEligible,
+  parseCalendarDate,
+} = require('../../utils/bloodHelpers');
 
 async function getDeposits(req, res, next) {
   try {
@@ -31,7 +36,7 @@ async function getDeposits(req, res, next) {
 async function getAvailabilitySummary(req, res, next) {
   try {
     const summary = await prisma.bloodDeposit.groupBy({
-      by: ['bloodGroup', 'storageArea'],
+      by: ['bloodGroup'],
       where: {
         status: 'AVAILABLE',
         expiryDate: { gt: new Date() },
@@ -100,6 +105,32 @@ async function createDeposit(req, res, next) {
     }
 
     const deposit = await prisma.$transaction(async (tx) => {
+      if (linkedDonor) {
+        const [donor, latestDonation] = await Promise.all([
+          tx.user.findUnique({
+            where: { id: linkedDonor.id },
+            select: { lastDonationDate: true },
+          }),
+          tx.bloodDeposit.findFirst({
+            where: { donorId: linkedDonor.id },
+            orderBy: [
+              { donationDate: { sort: 'desc', nulls: 'last' } },
+              { storageDate: 'desc' },
+            ],
+            select: { donationDate: true, storageDate: true },
+          }),
+        ]);
+        const lastDonationDate = [donor?.lastDonationDate, latestDonation?.donationDate || latestDonation?.storageDate]
+          .filter(Boolean)
+          .sort((a, b) => b.getTime() - a.getTime())[0];
+
+        if (lastDonationDate && !isDonorEligible(lastDonationDate, donatedOn)) {
+          const err = new Error('Donors must wait at least 90 days between donations');
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
       const created = await tx.bloodDeposit.create({
         data: {
           bagNumber: bagNumber.trim(),
@@ -117,13 +148,18 @@ async function createDeposit(req, res, next) {
       });
 
       if (linkedDonor) {
-        await tx.user.updateMany({
+        const updatedDonor = await tx.user.updateMany({
           where: {
             id: linkedDonor.id,
             OR: [{ lastDonationDate: null }, { lastDonationDate: { lt: donatedOn } }],
           },
           data: { lastDonationDate: donatedOn },
         });
+        if (updatedDonor.count !== 1) {
+          const err = new Error('Donor donation history changed during recording. Refresh and retry.');
+          err.statusCode = 409;
+          throw err;
+        }
       }
 
       await tx.auditLog.create({

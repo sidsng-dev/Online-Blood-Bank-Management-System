@@ -12,8 +12,9 @@ router.post('/auth/login', authCtrl.login);
 router.get('/auth/me', authenticate, authorizeRoles('DONOR'), authCtrl.getMyProfile);
 router.patch('/auth/me', authenticate, authorizeRoles('DONOR'), authCtrl.updateMyProfile);
 router.delete('/auth/me', authenticate, authorizeRoles('DONOR'), authCtrl.deleteMyAccount);
-router.get('/donors', authCtrl.listDonors);
+router.get('/donors', authenticate, authorizeRoles('ADMIN', 'STAFF'), authCtrl.listDonors);
 router.patch('/donors/:id', authenticate, authorizeRoles('ADMIN', 'STAFF'), authCtrl.updateDonor);
+router.patch('/donors/:id/phone-verification', authenticate, authorizeRoles('ADMIN'), authCtrl.updateDonorPhoneVerification);
 router.get('/donor/donations', authenticate, authorizeRoles('DONOR'), depositCtrl.getDonorDonationHistory);
 
 // Deposits, CSV & Audit Logs
@@ -32,7 +33,7 @@ router.patch('/bookings/:id/status', authenticate, authorizeRoles('ADMIN', 'STAF
 // Emergency Board & Donor Pledges
 router.get('/emergencies', emergencyCtrl.listEmergencies);
 router.post('/emergencies', emergencyCtrl.createEmergency);
-router.post('/emergencies/:id/respond', emergencyCtrl.respondToEmergency);
+router.post('/emergencies/:id/respond', authenticate, authorizeRoles('DONOR'), emergencyCtrl.respondToEmergency);
 router.patch('/emergencies/:id/close', authenticate, authorizeRoles('ADMIN', 'STAFF'), emergencyCtrl.closeEmergency);
 
 module.exports = router;

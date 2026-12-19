@@ -38,8 +38,8 @@ The demo uses free hosting: the API may sleep while idle, and Render's free Post
 
 ### Public blood services
 
-- Browse the donor directory and current blood availability by blood group.
-- Submit a blood booking or urgent request, respond to an emergency, and look up a booking.
+- View aggregate blood availability and privacy-filtered urgent requests.
+- Submit a blood booking or urgent request and look up a booking using its private reference.
 - See donor eligibility and availability information without treating a donor profile as inventory.
 
 ### Donor accounts
@@ -50,7 +50,7 @@ The demo uses free hosting: the API may sleep while idle, and Render's free Post
 
 ### Staff and administration
 
-- Manage donor records, record deposits, review and update bookings, and respond to emergency requests.
+- Manage donor records, verify donor phone numbers, record deposits, review bookings, and respond to emergency requests.
 - Use a separate administrator workspace for operational records and controls.
 - Review audit history, export inventory as CSV, and track expiring stock.
 
@@ -64,12 +64,12 @@ The demo uses free hosting: the API may sleep while idle, and Render's free Post
 
 | Role | Access |
 | --- | --- |
-| Public | View the community dashboard and donor directory, submit a booking or urgent request, and look up a booking |
+| Public | View aggregate stock and privacy-filtered urgent requests, submit a booking or urgent request, and look up booking status by private reference |
 | Donor | Update their own donor profile and view their linked donation history |
-| Staff | Manage donor records, record blood deposits, process bookings, and close urgent requests |
-| Administrator | Access the administrator workspace and operational records |
+| Staff | Manage donor records, record blood deposits, process bookings, and close urgent requests; unverified donor phones remain hidden |
+| Administrator | Access operational records and mark donor phone numbers verified |
 
-Donors can register through the donor directory. Staff registration requires the private `STAFF_REGISTRATION_CODE`. Public registration does not create administrator accounts; an authorised operator must provision them.
+Donors can register through the donor registration page. Donor directory records are visible only to authenticated staff and administrators. Donor phone numbers stay hidden until an administrator verifies them; changing a phone number clears verification. Staff registration requires the private `STAFF_REGISTRATION_CODE`. Public registration does not create administrator accounts; an authorised operator must provision them.
 
 ## Technology
 
@@ -125,7 +125,7 @@ online-blood-bank/
 1. A donor registers and maintains their profile and availability.
 2. Staff record a deposit only when blood has actually been collected; the new deposit is added to inventory with storage and expiry details.
 3. Inventory totals use deposit records, not donor profiles. The expiry job updates deposits that have passed their expiry date.
-4. Donors can review their linked donation history; public users can browse eligible, available donor records.
+4. Donors can review their linked donation history. Donation dates are recorded by staff, and the 90-day cooldown is enforced when a new donation is recorded.
 
 ### Booking and emergency workflow
 
@@ -140,12 +140,12 @@ All routes are mounted under `/api`. Endpoints that change or expose operational
 
 | Area | Routes | Access |
 | --- | --- | --- |
-| Health | `GET /health` | Public |
+| Health | `GET /health` | Public; reports 503 when PostgreSQL is unavailable |
 | Authentication | `POST /auth/register`, `POST /auth/login`, `GET/PATCH/DELETE /auth/me` | Public registration/login; donor token for `/auth/me` |
-| Donors | `GET /donors`, `PATCH /donors/:id`, `GET /donor/donations` | Directory public; donor updates/history and staff edits protected |
+| Donors | `GET /donors`, `PATCH /donors/:id`, `PATCH /donors/:id/phone-verification`, `GET /donor/donations` | Donor directory requires staff/admin; phone verification is admin-only; donor history is owner-only |
 | Deposits | `GET /deposits/summary`, `GET/POST /deposits`, `GET /deposits/export/csv`, `GET /audit-logs` | Summary public; other routes require staff/admin |
-| Bookings | `POST /bookings`, `GET /bookings/lookup`, `GET /bookings`, `PATCH /bookings/:id/status` | Create/lookup public; management requires staff/admin |
-| Emergencies | `GET/POST /emergencies`, `POST /emergencies/:id/respond`, `PATCH /emergencies/:id/close` | View/create/respond public; close requires staff/admin |
+| Bookings | `POST /bookings`, `GET /bookings/lookup`, `GET /bookings`, `PATCH /bookings/:id/status` | Create and reference-only status lookup public; management requires staff/admin |
+| Emergencies | `GET/POST /emergencies`, `POST /emergencies/:id/respond`, `PATCH /emergencies/:id/close` | Public listings omit patient and donor contacts; pledges require a donor token; close requires staff/admin |
 
 `GET /health` is the relative path after the `/api` prefix (full URL: `/api/health`). See [bloodBankRoutes.js](./online-blood-bank/backend/src/routes/bloodBankRoutes.js) for the complete route definitions.
 
@@ -184,7 +184,7 @@ npx prisma db push
 npm run dev
 ```
 
-The API listens on port `5001` by default. Its health check is available at `http://localhost:5001/api/health`.
+`prisma db push` adds the donor phone-verification field to the existing schema, defaulting existing numbers to unverified. The API listens on port `5001` by default. Its health check is available at `http://localhost:5001/api/health`.
 
 ### 2. Start the frontend
 
@@ -266,6 +266,9 @@ Do not use the demo seed in production. Configure production environment variabl
 
 - Never commit `.env` files, production connection strings, JWT secrets, or staff registration codes. The backend `.env.example` contains placeholders for local setup.
 - Before handling real donor or patient information, configure HTTPS, database backups, access controls, retention policies, and the legal/privacy requirements that apply to your organisation.
+- Configure and periodically restore-test PostgreSQL backups using the hosting provider or a separately secured backup job; the application does not store backup credentials or create backup files.
 - Public donor registration does not add blood units to inventory; staff must record an actual deposit.
-- A donor’s public listing requires an available and sufficiently complete donor profile.
+- Donor records and donor phone numbers are not public. Only an administrator can mark a phone number verified for authorised staff to view.
+- Public booking tracking uses the private booking reference and returns status without patient identity or contact fields.
+- Public emergency listings omit patient identity and contact fields; donor pledges use the signed-in donor's profile rather than caller-supplied contact details.
 - Booking tracking and emergency-response features do not replace direct confirmation with a blood bank or hospital.

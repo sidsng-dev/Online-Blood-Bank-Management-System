@@ -5,6 +5,14 @@ async function listEmergencies(req, res, next) {
   try {
     const emergencies = await prisma.emergencyRequest.findMany({
       where: { isFulfilled: false },
+      select: {
+        id: true,
+        bloodGroup: true,
+        unitsNeeded: true,
+        location: true,
+        urgency: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: 'desc' },
     });
     res.json(emergencies);
@@ -54,23 +62,13 @@ async function createEmergency(req, res, next) {
 async function respondToEmergency(req, res, next) {
   try {
     const emergencyRequestId = Number(req.params.id);
-    const { donorName, donorPhone, bloodGroup, notes } = req.body || {};
+    const { notes } = req.body || {};
     if (!Number.isInteger(emergencyRequestId) || emergencyRequestId < 1) {
       return res.status(400).json({ error: 'A valid emergency request ID is required' });
     }
-    if (
-      typeof donorName !== 'string' ||
-      !donorName.trim() ||
-      typeof donorPhone !== 'string' ||
-      !donorPhone.trim() ||
-      !Object.prototype.hasOwnProperty.call(COMPATIBLE_DONORS, bloodGroup)
-    ) {
-      return res.status(400).json({ error: 'Donor name, phone, and blood group are required' });
-    }
-
     const emergency = await prisma.emergencyRequest.findUnique({
       where: { id: emergencyRequestId },
-      select: { id: true, isFulfilled: true },
+      select: { id: true, isFulfilled: true, bloodGroup: true },
     });
     if (!emergency) {
       return res.status(404).json({ error: 'Emergency request not found' });
@@ -79,16 +77,24 @@ async function respondToEmergency(req, res, next) {
       return res.status(409).json({ error: 'This emergency request is already fulfilled' });
     }
 
+    const donor = await prisma.user.findFirst({
+      where: { id: req.user.id, role: 'DONOR' },
+      select: { name: true, phone: true, bloodGroup: true },
+    });
+    if (!donor || !donor.bloodGroup || !COMPATIBLE_DONORS[emergency.bloodGroup]?.includes(donor.bloodGroup)) {
+      return res.status(403).json({ error: 'Your donor profile is not compatible with this request' });
+    }
+
     const pledge = await prisma.emergencyResponse.create({
       data: {
         emergencyRequestId,
-        donorName: donorName.trim(),
-        donorPhone: donorPhone.trim(),
-        bloodGroup,
-        notes: notes || null,
+        donorName: donor.name,
+        donorPhone: donor.phone,
+        bloodGroup: donor.bloodGroup,
+        notes: typeof notes === 'string' ? notes.trim() || null : null,
       },
     });
-    res.status(201).json(pledge);
+    res.status(201).json({ id: pledge.id, emergencyRequestId: pledge.emergencyRequestId, createdAt: pledge.createdAt });
   } catch (err) {
     next(err);
   }

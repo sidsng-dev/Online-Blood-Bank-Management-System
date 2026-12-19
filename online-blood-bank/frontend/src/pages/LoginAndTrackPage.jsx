@@ -151,10 +151,10 @@ export default function LoginAndTrackPage() {
           <section className="booking-card">
             <div className="booking-card-heading">
               <div className="booking-icon"><Search className="h-4 w-4" /></div>
-              <div><h2>Check a booking</h2><p>Use the phone number or reference from your request.</p></div>
+              <div><h2>Check a booking</h2><p>Use the private reference provided when you submitted the request.</p></div>
             </div>
             <form onSubmit={lookupBooking} className="booking-form">
-              <input aria-label="Phone number or booking reference" className="field" required placeholder="Phone or booking ID" value={lookupQuery} onChange={(e) => setLookupQuery(e.target.value)} />
+              <input aria-label="Booking reference" className="field" required placeholder="Booking reference" value={lookupQuery} onChange={(e) => setLookupQuery(e.target.value)} />
               <button type="submit" className="primary-button">Track</button>
             </form>
             {lookupError && <p role="alert" className="booking-error">{lookupError}</p>}
@@ -162,8 +162,8 @@ export default function LoginAndTrackPage() {
               {bookings.map((booking) => (
                 <article key={booking.id} className="booking-result">
                   <div>
-                    <p className="booking-result-name">{booking.patientName} <span>{formatBloodGroup(booking.bloodGroup)} · {booking.unitsRequired} unit(s)</span></p>
-                    <p className="booking-result-detail">{booking.hospitalName} · needed {formatDate(booking.requiredDate)}</p>
+                    <p className="booking-result-name">{formatBloodGroup(booking.bloodGroup)} <span>{booking.unitsRequired} unit(s)</span></p>
+                    <p className="booking-result-detail">Needed {formatDate(booking.requiredDate)}</p>
                     <p className="booking-reference">Ref: {booking.bookingCode}</p>
                   </div>
                   <span className={`booking-status booking-status-${booking.status.toLowerCase()}`}>{booking.status}</span>

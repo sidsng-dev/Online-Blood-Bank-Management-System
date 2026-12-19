@@ -15,14 +15,20 @@ async function listBookings(req, res, next) {
 async function lookupBookings(req, res, next) {
   try {
     const query = typeof req.query.query === 'string' ? req.query.query.trim() : '';
-    if (!query) return res.status(400).json({ error: 'Provide phone number or booking code' });
+    if (!query) return res.status(400).json({ error: 'Provide a booking reference' });
 
     const matches = await prisma.bloodBooking.findMany({
       where: {
-        OR: [
-          { patientPhone: { equals: query } },
-          { bookingCode: { equals: query } },
-        ],
+        bookingCode: { equals: query },
+      },
+      select: {
+        id: true,
+        bookingCode: true,
+        bloodGroup: true,
+        unitsRequired: true,
+        requiredDate: true,
+        status: true,
+        createdAt: true,
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -102,12 +108,12 @@ async function updateBookingStatus(req, res, next) {
       if (status === 'APPROVED') {
         const bags = await tx.bloodDeposit.findMany({
           where: {
-            bloodGroup: booking.bloodGroup,
+            bloodGroup: { in: COMPATIBLE_DONORS[booking.bloodGroup] },
             status: 'AVAILABLE',
             expiryDate: { gt: new Date() },
             units: { gt: 0 },
           },
-          orderBy: { storageDate: 'asc' },
+          orderBy: [{ expiryDate: 'asc' }, { storageDate: 'asc' }],
         });
 
         const totalAvailable = bags.reduce((sum, b) => sum + b.units, 0);

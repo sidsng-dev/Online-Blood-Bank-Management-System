@@ -140,20 +140,52 @@ async function updateDonor(req, res, next) {
     const cleanCity = typeof city === 'string' ? city.trim() : '';
     if (
       !cleanName ||
-      !cleanPhone ||
+      (phone !== undefined && !cleanPhone) ||
       !cleanCity ||
       !Object.prototype.hasOwnProperty.call(COMPATIBLE_DONORS, bloodGroup)
     ) {
-      return res.status(400).json({ error: 'Name, phone, blood group, and city are required' });
+      return res.status(400).json({ error: 'Name, blood group, and city are required; a provided phone number must be valid' });
     }
 
-    const donor = await prisma.user.findFirst({ where: { id, role: 'DONOR' }, select: { id: true } });
+    const donor = await prisma.user.findFirst({ where: { id, role: 'DONOR' }, select: { id: true, phone: true } });
     if (!donor) return res.status(404).json({ error: 'Donor not found' });
 
     const updated = await prisma.user.update({
       where: { id },
-      data: { name: cleanName, phone: cleanPhone, bloodGroup, city: cleanCity },
-      select: { id: true, name: true, email: true, phone: true, bloodGroup: true, city: true },
+      data: {
+        name: cleanName,
+        ...(phone !== undefined && cleanPhone !== donor.phone
+          ? { phone: cleanPhone, phoneVerified: false }
+          : {}),
+        bloodGroup,
+        city: cleanCity,
+      },
+      select: { id: true, name: true, email: true, phone: true, phoneVerified: true, bloodGroup: true, city: true },
+    });
+    res.json({ ...updated, phone: updated.phoneVerified ? updated.phone : null });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateDonorPhoneVerification(req, res, next) {
+  try {
+    const id = Number(req.params.id);
+    const { phoneVerified } = req.body || {};
+    if (!Number.isSafeInteger(id) || id < 1 || typeof phoneVerified !== 'boolean') {
+      return res.status(400).json({ error: 'A valid donor ID and phone verification status are required' });
+    }
+
+    const donor = await prisma.user.findFirst({
+      where: { id, role: 'DONOR' },
+      select: { id: true },
+    });
+    if (!donor) return res.status(404).json({ error: 'Donor not found' });
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: { phoneVerified },
+      select: { id: true, phoneVerified: true },
     });
     res.json(updated);
   } catch (err) {
@@ -172,7 +204,6 @@ async function register(req, res, next) {
       bloodGroup,
       city,
       dateOfBirth,
-      lastDonationDate,
       staffRegistrationCode,
     } = req.body || {};
     const cleanName = typeof name === 'string' ? name.trim() : '';
@@ -218,17 +249,6 @@ async function register(req, res, next) {
       }
     }
 
-    let parsedLastDonationDate = null;
-    if (lastDonationDate) {
-      parsedLastDonationDate = parseCalendarDate(lastDonationDate);
-      if (!parsedLastDonationDate) {
-        return res.status(400).json({ error: 'Last donation date must be a valid YYYY-MM-DD date' });
-      }
-      if (parsedLastDonationDate > parseCalendarDate(new Date().toISOString().slice(0, 10))) {
-        return res.status(400).json({ error: 'Last donation date cannot be in the future' });
-      }
-    }
-
     const existing = await prisma.user.findFirst({
       where: { email: { equals: cleanEmail, mode: 'insensitive' } },
     });
@@ -247,7 +267,7 @@ async function register(req, res, next) {
         bloodGroup: role === 'DONOR' ? bloodGroup : null,
         city: role === 'DONOR' ? city.trim() : null,
         dateOfBirth: role === 'DONOR' ? parsedDateOfBirth : null,
-        lastDonationDate: role === 'DONOR' ? parsedLastDonationDate : null,
+        lastDonationDate: null,
       },
     });
 
@@ -309,6 +329,7 @@ async function listDonors(req, res, next) {
         id: true,
         name: true,
         phone: true,
+        phoneVerified: true,
         bloodGroup: true,
         city: true,
         lastDonationDate: true,
@@ -318,6 +339,7 @@ async function listDonors(req, res, next) {
 
     const enriched = donors.map((d) => ({
       ...d,
+      phone: d.phoneVerified ? d.phone : null,
       isEligible: isDonorEligible(d.lastDonationDate),
     }));
 
@@ -335,4 +357,5 @@ module.exports = {
   updateMyProfile,
   deleteMyAccount,
   updateDonor,
+  updateDonorPhoneVerification,
 };

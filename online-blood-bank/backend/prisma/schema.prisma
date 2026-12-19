@@ -42,6 +42,7 @@ model User {
   dateOfBirth      DateTime?
   lastDonationDate DateTime?
   isAvailable      Boolean     @default(true)
+  phoneVerified    Boolean     @default(false)
   donations        BloodDeposit[] @relation("DonorDeposits")
   auditLogs        AuditLog[]
   createdAt        DateTime    @default(now())
