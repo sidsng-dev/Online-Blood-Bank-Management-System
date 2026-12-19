@@ -1,13 +1,13 @@
 :root {
-  --ink: #292b2a;
-  --muted: #716f70;
+  --ink: #29273a;
+  --muted: #716f7d;
   --line: #e6e2d9;
   --paper: #f8f6f0;
   --panel: #fff;
   --red: #a9433a;
   --red-dark: #853b35;
   --green: #28634a;
-  --brand-deep: #642f2d;
+  --forest: #312f53;
   --saffron: #cf983e;
 }
 
@@ -50,9 +50,9 @@ select:focus-visible {
   z-index: 40;
   display: flex;
   flex-direction: column;
-  background: var(--brand-deep);
+  background: var(--forest);
   color: #f7f7f2;
-  border-right: 1px solid #7a4440;
+  border-right: 1px solid #444268;
 }
 
 .brand {
@@ -124,7 +124,7 @@ select:focus-visible {
 }
 
 .nav-item-active {
-  background: #87453f;
+  background: #49466d;
   color: white;
   border-left-color: #e2b664;
 }
@@ -283,7 +283,7 @@ select:focus-visible {
   font-size: clamp(28px, 3vw, 40px);
   line-height: 1.05;
   letter-spacing: -0.035em;
-  color: var(--brand-deep);
+  color: var(--forest);
 }
 
 .page-heading p {
@@ -347,7 +347,7 @@ select:focus-visible {
 }
 
 .primary-button {
-  background: var(--brand-deep);
+  background: var(--forest);
   color: white;
 }
 
@@ -442,7 +442,7 @@ select:focus-visible {
 
 .login-heading h1 {
   margin: 13px 0 8px;
-  color: var(--brand-deep);
+  color: var(--forest);
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(32px, 4vw, 48px);
   letter-spacing: -0.045em;
@@ -500,7 +500,7 @@ select:focus-visible {
 .login-card-heading h2,
 .booking-card-heading h2 {
   margin: 0;
-  color: var(--brand-deep);
+  color: var(--forest);
   font-family: Georgia, "Times New Roman", serif;
   font-size: 20px;
   font-weight: 700;
@@ -541,16 +541,16 @@ select:focus-visible {
 }
 
 .login-option-active {
-  border-color: #d6aaa4;
-  background: #fbefed;
-  color: var(--brand-deep);
-  box-shadow: inset 0 0 0 1px rgba(100, 47, 45, 0.08);
+  border-color: #aaa4c6;
+  background: #f2f0f8;
+  color: var(--forest);
+  box-shadow: inset 0 0 0 1px rgba(49, 47, 83, 0.08);
 }
 
 .login-option span {
   overflow: hidden;
   max-width: 100%;
-  color: var(--brand-deep);
+  color: var(--forest);
   font-size: 12px;
   font-weight: 800;
   text-overflow: ellipsis;
@@ -580,13 +580,13 @@ select:focus-visible {
   place-items: center;
   border-radius: 10px;
   background: white;
-  color: var(--brand-deep);
+  color: var(--forest);
   box-shadow: 0 2px 6px rgba(31, 57, 45, 0.06);
 }
 
 .login-selected h3 {
   margin: 0;
-  color: var(--brand-deep);
+  color: var(--forest);
   font-size: 13px;
   font-weight: 800;
 }
@@ -667,7 +667,7 @@ select:focus-visible {
   overflow: hidden;
   padding: 24px;
   border-radius: 18px;
-  background: linear-gradient(140deg, #542927 2%, #713632 68%, #8b473f 100%);
+  background: linear-gradient(140deg, #2d2b4d 2%, #3b3962 68%, #4b4775 100%);
   color: white;
   box-shadow: 0 12px 30px rgba(24, 61, 50, 0.14);
 }
@@ -807,7 +807,7 @@ select:focus-visible {
 
 .booking-result-name {
   margin: 0;
-  color: var(--brand-deep);
+  color: var(--forest);
   font-size: 11px;
   font-weight: 800;
 }
@@ -878,7 +878,7 @@ select:focus-visible {
 
 .donor-empty-state h2 {
   margin: 0;
-  color: var(--brand-deep);
+  color: var(--forest);
   font-family: Georgia, "Times New Roman", serif;
   font-size: 19px;
 }
@@ -927,7 +927,7 @@ select:focus-visible {
     width: 280px;
     display: flex;
     flex-direction: column;
-    background: var(--brand-deep);
+    background: var(--forest);
     color: white;
     padding: 16px;
   }
