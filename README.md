@@ -1,4 +1,4 @@
-# JeevanSetu — Blood Bank Management System
+# JeevanSetu | Blood Bank Management System
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
@@ -7,14 +7,13 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
 
-JeevanSetu is a web application for coordinating blood-bank inventory, donor records, patient bookings, and urgent blood requests. It keeps donor profiles separate from blood stock: a donor appears in inventory only after staff record an actual blood deposit.
+JeevanSetu is a full-stack blood-bank coordination app for managing donor records, blood inventory, patient bookings, and urgent requests. It separates donor profiles from stock, protects personal information with role-based access, and tracks inventory by recorded blood-bag entries.
 
 > This repository is a software project, not a medical service. Confirm stock, eligibility, and urgent requirements directly with the responsible blood bank.
 
 ## Live demo
 
 - **Application:** [online-blood-bank-management-system.vercel.app](https://online-blood-bank-management-system.vercel.app/)
-
 
 The demo uses free hosting: the API may sleep while idle, and Render's free Postgres database expires after 30 days. Do not use this deployment for real donor or patient information.
 
@@ -36,27 +35,28 @@ The demo uses free hosting: the API may sleep while idle, and Render's free Post
 
 ## Features
 
-### Public blood services
+### Community access
 
 - View aggregate blood availability and privacy-filtered urgent requests.
-- Submit a blood booking or urgent request and look up a booking using its private reference.
-- See donor eligibility and availability information without treating a donor profile as inventory.
+- Submit a booking or urgent request, then check booking status using its private reference.
+- Donor contact records are not publicly browsable.
 
 ### Donor accounts
 
-- Register and sign in as a donor; edit a private profile and availability information.
-- View donation history recorded by blood-bank staff.
+- Register and sign in as a donor; edit a private profile and view donation history.
+- Pledge to compatible emergency requests while signed in.
 - Delete an account after password confirmation. Linked donation and audit records are retained without donor contact details.
 
 ### Staff and administration
 
-- Manage donor records, verify donor phone numbers, record deposits, review bookings, and respond to emergency requests.
+- Manage donor records, verify donor phone numbers, record deposits, review bookings, and close emergency requests.
 - Use a separate administrator workspace for operational records and controls.
 - Review audit history, export inventory as CSV, and track expiring stock.
 
 ### Data and operational safeguards
 
-- Blood-group compatibility helpers and automatic expiration of outdated deposits.
+- Blood-group compatibility matching, FEFO stock selection, 90-day donation cooldown, and automatic expiration of outdated deposits.
+- Transactional booking approvals and audit records for inventory changes.
 - UTC-safe date handling for dates of birth and donations.
 - Role-protected API operations for donors, staff, and administrators.
 
@@ -122,8 +122,8 @@ online-blood-bank/
 
 ### Donor and inventory workflow
 
-1. A donor registers and maintains their profile and availability.
-2. Staff record a deposit only when blood has actually been collected; the new deposit is added to inventory with storage and expiry details.
+1. A donor registers and maintains their private profile. Donation dates are recorded by staff, not self-reported during registration.
+2. Staff record a deposit only when blood has actually been collected; the bag entry is added to inventory with storage and expiry details.
 3. Inventory totals use deposit records, not donor profiles. The expiry job updates deposits that have passed their expiry date.
 4. Donors can review their linked donation history. Donation dates are recorded by staff, and the 90-day cooldown is enforced when a new donation is recorded.
 
@@ -131,8 +131,8 @@ online-blood-bank/
 
 1. A patient or representative submits a booking or posts an urgent request.
 2. Staff review bookings and update their status, or close an emergency request when it has been resolved.
-3. Donors can respond to an open emergency request.
-4. Users can look up booking status. Any urgent need should still be confirmed directly with a blood bank or hospital.
+3. Signed-in donors with a compatible blood group can pledge to an open emergency request. Public listings do not include patient or donor contact details.
+4. Users can look up booking status by private reference. Any urgent need should still be confirmed directly with a blood bank or hospital.
 
 ## API overview
 
